@@ -4,6 +4,7 @@ import type { BulkPriceScope, BulkUpdateRoomPricesInput, RoomDto } from '@motel/
 import { CurrencyCircleDollar, Info, WarningCircle, X } from '@phosphor-icons/react';
 import { useMemo, useState, type FormEvent } from 'react';
 import { ApiClientError, bulkUpdateRoomPrices } from '@/lib/api-client';
+import { SelectDropdown } from './ui/SelectDropdown';
 
 interface BulkPriceModalProps {
   rooms: RoomDto[];
@@ -177,18 +178,17 @@ export function BulkPriceModal({
               <label htmlFor="bulk-floor" className="mb-1 block text-sm font-medium text-slate-800">
                 Chọn tầng áp dụng
               </label>
-              <select
+              <SelectDropdown
                 id="bulk-floor"
-                value={floor}
-                onChange={(e) => setFloor(Number(e.target.value))}
-                className="h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-900 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 focus:outline-none"
-              >
-                {floors.map((f) => (
-                  <option key={f} value={f}>
-                    Tầng {f} ({rooms.filter((r) => r.floor === f).length} phòng)
-                  </option>
-                ))}
-              </select>
+                ariaLabel="Chọn tầng áp dụng"
+                value={String(floor)}
+                options={floors.map((f) => ({
+                  value: String(f),
+                  label: `Tầng ${f}`,
+                  description: `${rooms.filter((r) => r.floor === f).length} phòng`,
+                }))}
+                onChange={(val) => setFloor(Number(val))}
+              />
             </div>
           )}
 

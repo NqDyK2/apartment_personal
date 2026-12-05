@@ -13,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTenantInvoices, logoutSession } from '@/lib/api-client';
 import { TenantInvoiceDetailCard } from './TenantInvoiceDetailCard';
+import { SelectDropdown } from './ui/SelectDropdown';
 
 function formatShortVnd(amount: number): string {
   if (amount >= 1_000_000) {
@@ -184,18 +185,16 @@ export function TenantInvoicesView({
                 <label htmlFor="mobile-year-select" className="text-xs font-semibold text-slate-600">
                   Năm
                 </label>
-                <select
-                  id="mobile-year-select"
-                  value={selectedYear}
-                  onChange={(e) => handleSelectYear(e.target.value)}
-                  className="h-9 rounded-lg border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
-                >
-                  {years.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-28">
+                  <SelectDropdown
+                    id="mobile-year-select"
+                    ariaLabel="Chọn năm hóa đơn"
+                    size="sm"
+                    value={selectedYear}
+                    options={years.map((y) => ({ value: y, label: `Năm ${y}` }))}
+                    onChange={handleSelectYear}
+                  />
+                </div>
               </div>
             </div>
 
@@ -245,27 +244,21 @@ export function TenantInvoicesView({
               className="hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:sticky lg:top-6 lg:col-span-4 lg:block"
             >
               <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
-                  <CalendarBlank size={18} className="text-teal-700" aria-hidden="true" />
+                <h2 className="flex items-center gap-1.5 whitespace-nowrap text-sm font-bold text-slate-900">
+                  <CalendarBlank size={18} className="shrink-0 text-teal-700" aria-hidden="true" />
                   <span>Chọn kỳ hóa đơn</span>
                 </h2>
 
-                <div className="flex items-center gap-1.5">
-                  <label htmlFor="desktop-year-select" className="text-xs font-medium text-slate-500">
-                    Năm
-                  </label>
-                  <select
+                <div className="w-28 shrink-0">
+                  <SelectDropdown
                     id="desktop-year-select"
+                    ariaLabel="Chọn năm hóa đơn"
+                    size="sm"
+                    align="right"
                     value={selectedYear}
-                    onChange={(e) => handleSelectYear(e.target.value)}
-                    className="h-9 rounded-xl border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
-                  >
-                    {years.map((y) => (
-                      <option key={y} value={y}>
-                        {y}
-                      </option>
-                    ))}
-                  </select>
+                    options={years.map((y) => ({ value: y, label: `Năm ${y}` }))}
+                    onChange={handleSelectYear}
+                  />
                 </div>
               </div>
 

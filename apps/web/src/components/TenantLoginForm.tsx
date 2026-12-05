@@ -5,6 +5,7 @@ import { ArrowRight, Buildings, DoorOpen, Phone, WarningCircle } from '@phosphor
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { ApiClientError, loginTenant } from '@/lib/api-client';
+import { SelectDropdown } from './ui/SelectDropdown';
 
 interface TenantLoginFormProps {
   initialRooms: PublicRoomOption[];
@@ -72,30 +73,19 @@ export function TenantLoginForm({ initialRooms }: TenantLoginFormProps) {
             <label htmlFor="tenant-room" className="mb-1.5 block text-sm font-semibold text-slate-800">
               Phòng bạn đang ở
             </label>
-            <div className="relative">
-              <DoorOpen
-                size={18}
-                className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-teal-700"
-                aria-hidden="true"
-              />
-              <select
-                id="tenant-room"
-                value={roomId}
-                onChange={(e) => setRoomId(e.target.value)}
-                disabled={initialRooms.length === 0}
-                className="h-11 w-full rounded-xl border border-slate-300 bg-white pr-3.5 pl-10 text-sm font-medium text-slate-900 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20 focus:outline-none disabled:bg-slate-100"
-              >
-                {initialRooms.length === 0 ? (
-                  <option value="">Chưa có phòng nào đang cho thuê</option>
-                ) : (
-                  initialRooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.code} — {r.name}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+            <SelectDropdown
+              id="tenant-room"
+              ariaLabel="Chọn phòng bạn đang ở"
+              value={roomId}
+              disabled={initialRooms.length === 0}
+              placeholder="Chưa có phòng nào đang cho thuê"
+              icon={<DoorOpen size={18} aria-hidden="true" />}
+              options={initialRooms.map((r) => ({
+                value: String(r.id),
+                label: `${r.code} — ${r.name}`,
+              }))}
+              onChange={setRoomId}
+            />
           </div>
 
           <div>
