@@ -1,0 +1,33 @@
+{
+  "name": "motel-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev --workspace=@motel/api\" \"npm run dev --workspace=@motel/web\"",
+    "dev:api": "npm run dev --workspace=@motel/api",
+    "dev:web": "npm run dev --workspace=@motel/web",
+    "build": "npm run build --workspace=@motel/shared && npm run build --workspace=@motel/api && npm run build --workspace=@motel/web",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspace=@motel/shared && npm run typecheck --workspace=@motel/api && npm run typecheck --workspace=@motel/web",
+    "test": "vitest run",
+    "db:generate": "npm run db:generate --workspace=@motel/api",
+    "db:migrate": "npm run db:migrate --workspace=@motel/api",
+    "db:push": "npm run db:push --workspace=@motel/api",
+    "db:studio": "npm run db:studio --workspace=@motel/api",
+    "verify": "node scripts/harness.mjs verify"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@types/node": "^22.13.4",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.20.0",
+    "globals": "^15.14.0",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.0",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-04",
+  "features": [
+    {
+      "id": "FEAT-000",
+      "slug": "harness-foundation",
+      "title": "Agent-First Harness Engineering Kit & Fullstack Monorepo",
+      "status": "done",
+      "priority": "P0",
+      "specPath": "docs/architecture/adr/0002-select-fullstack-monorepo-and-deployment-stack.md",
+      "notes": "Feedforward docs, procedural skills, lifecycle hooks, Next.js + Express + PostgreSQL + Docker."
+    },
+    {
+      "id": "FEAT-001",
+      "slug": "auth-and-room-tenancy",
+      "title": "Xác thực hai vai trò, Quản lý phòng và Quy trình đổi người thuê mới",
+      "status": "done",
+      "priority": "P0",
+      "specPath": "docs/specs/FEAT-001-auth-and-room-tenancy.md",
+      "notes": "Tài khoản Chủ trọ duy nhất + Đăng nhập Khách thuê (Phòng + SĐT) + Đổi người thuê mới reset cổng hóa đơn phòng."
+    },
+    {
+      "id": "FEAT-002",
+      "slug": "meter-ocr-and-monthly-billing",
+      "title": "Upload ảnh đồng hồ, Quét chỉ số PaddleOCR và Tính hóa đơn hàng tháng",
+      "status": "draft",
+      "priority": "P1",
+      "specPath": "docs/specs/FEAT-002-meter-ocr-and-monthly-billing.md",
+      "notes": "Lưu ảnh Local/Docker Volume + PaddleOCR (PP-OCR ONNX trên Node.js) + Chủ trọ duyệt số & chốt hóa đơn tháng."
+    },
+    {
+      "id": "FEAT-003",
+      "slug": "tenant-invoice-portal",
+      "title": "Cổng tra cứu hóa đơn và ảnh đồng hồ điện nước cho Người thuê",
+      "status": "done",
+      "priority": "P1",
+      "specPath": "docs/specs/FEAT-003-tenant-invoice-portal.md",
+      "notes": "Giao diện tối ưu di động xem chi tiết hóa đơn tháng, phóng to ảnh đồng hồ và xem lịch sử các tháng của đợt thuê."
+    },
+    {
+      "id": "FEAT-004",
+      "slug": "landlord-revenue-analytics",
+      "title": "Thống kê tổng tiền phòng tất cả các phòng theo Tháng và Năm",
+      "status": "draft",
+      "priority": "P1",
+      "specPath": "docs/specs/FEAT-004-landlord-revenue-analytics.md",
+      "notes": "Tổng hợp doanh thu tháng & năm toàn khu trọ trên cả đợt thuê đang ở (ACTIVE) lẫn đã chuyển đi (ENDED)."
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Harness runtime state & local telemetry logs
+.harness/state/
+.harness/logs/
+uploads/
+
+# Dependencies & build artifacts (future stack-agnostic defaults)
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+__pycache__/
+.venv/
+venv/
+bin/
+obj/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.log

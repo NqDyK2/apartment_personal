@@ -1,0 +1,70 @@
+{
+  "$schema": "./docs/architecture/harness-config.schema.json",
+  "project": {
+    "name": "motel-management",
+    "domain": "Residential Rental & Motel Operations (Vietnam)",
+    "currency": "VND",
+    "stackSelected": true
+  },
+  "guardrails": {
+    "mode": "balanced",
+    "maxAgentsMdLines": 150,
+    "maxSourceFileLines": 400,
+    "protectedFiles": [
+      ".env",
+      ".env.local",
+      ".env.production",
+      ".agents/hooks.json"
+    ]
+  },
+  "architecture": {
+    "sourceRoots": [
+      "packages/shared/src",
+      "apps/api/src",
+      "apps/web/src"
+    ],
+    "cleanLayerRoot": "apps/api/src",
+    "layerRules": [
+      {
+        "from": "domain",
+        "cannotImport": [
+          "infrastructure",
+          "presentation",
+          "express",
+          "drizzle-orm",
+          "pg",
+          "pino"
+        ],
+        "reason": "Domain logic (billing, lease rules, meter math) must remain 100% pure and framework/DB-independent."
+      },
+      {
+        "from": "application",
+        "cannotImport": ["presentation", "express"],
+        "reason": "Application use-cases orchestrate domain and ports, never HTTP Express handlers."
+      }
+    ],
+    "workspaceRules": [
+      {
+        "root": "packages/shared/src",
+        "cannotImport": ["apps", "@motel/api", "@motel/web", "express", "next", "drizzle-orm", "pg"],
+        "reason": "@motel/shared must only contain pure contracts and VND helpers."
+      },
+      {
+        "root": "apps/web/src",
+        "cannotImport": ["@motel/api", "express", "drizzle-orm", "pg"],
+        "reason": "Next.js frontend must communicate with Express API via HTTP contracts in @motel/shared."
+      },
+      {
+        "root": "apps/api/src",
+        "cannotImport": ["@motel/web", "next", "react"],
+        "reason": "Express backend cannot depend on Next.js/React frontend packages."
+      }
+    ]
+  },
+  "commands": {
+    "lint": "npm run lint",
+    "typecheck": "npm run typecheck",
+    "test": "npm run test",
+    "build": "npm run build"
+  }
+}
