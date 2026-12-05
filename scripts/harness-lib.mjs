@@ -88,7 +88,7 @@ function walkFiles(dir, filterFn = () => true) {
   if (!fs.existsSync(dir)) return [];
   const results = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (['.git', 'node_modules', '.harness', 'dist', 'build', '.next'].includes(entry.name)) {
+    if (['.git', 'node_modules', '.harness', 'dist', 'build', '.next', '.next-verify'].includes(entry.name)) {
       continue;
     }
     const fullPath = path.join(dir, entry.name);
@@ -379,7 +379,16 @@ export function verifyRepo({ quick = false } = {}) {
       while (attempt < 2 && !passed) {
         attempt += 1;
         try {
-          execSync(cmd, { cwd: REPO_ROOT, stdio: 'pipe', encoding: 'utf8' });
+          execSync(cmd, {
+            cwd: REPO_ROOT,
+            stdio: 'pipe',
+            encoding: 'utf8',
+            env: {
+              ...process.env,
+              // Isolate Next.js verification builds so running `harness verify` never corrupts a live `next dev` `.next` dir
+              NEXT_DIST_DIR: '.next-verify',
+            },
+          });
           passed = true;
         } catch (err) {
           lastOutput = [err.stdout, err.stderr].filter(Boolean).join('\n').trim();

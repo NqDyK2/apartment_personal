@@ -1,54 +1,76 @@
 'use client';
 
-import { formatVnd, type AuthSession, type InvoiceDto } from '@motel/shared';
+import { type AuthSession, type InvoiceDto } from '@motel/shared';
 import {
   CalendarBlank,
   CheckCircle,
   Clock,
   DoorOpen,
-  Drop,
-  Image as ImageIcon,
-  Lightning,
-  PlusCircle,
-  Receipt,
   SignOut,
-  Sparkle,
-  Wrench,
   X,
 } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { fetchTenantInvoices, getMeterPhotoUrl, logoutSession } from '@/lib/api-client';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchTenantInvoices, logoutSession } from '@/lib/api-client';
+import { TenantInvoiceDetailCard } from './TenantInvoiceDetailCard';
 
-function formatPaidDate(iso: string | null): string {
-  if (!iso) return '';
-  try {
-    return new Intl.DateTimeFormat('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    }).format(new Date(iso));
-  } catch {
-    return '';
+function formatShortVnd(amount: number): string {
+  if (amount >= 1_000_000) {
+    const tr = (amount / 1_000_000).toFixed(2).replace(/\.?0+$/, '');
+    return `${tr}tr`;
   }
+  if (amount >= 1_000) {
+    return `${Math.round(amount / 1_000)}k`;
+  }
+  return String(amount);
 }
 
-export function TenantInvoicesView() {
+interface TenantInvoicesViewProps {
+  initialSession?: Extract<AuthSession, { role: 'TENANT' }> | null;
+  initialInvoices?: InvoiceDto[] | null;
+}
+
+export function TenantInvoicesView({
+  initialSession = null,
+  initialInvoices = null,
+}: TenantInvoicesViewProps) {
   const router = useRouter();
-  const [session, setSession] = useState<Extract<AuthSession, { role: 'TENANT' }> | null>(null);
-  const [invoices, setInvoices] = useState<InvoiceDto[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialSorted = useMemo(
+    () =>
+      initialInvoices
+        ? [...initialInvoices].sort((a, b) => b.billingMonth.localeCompare(a.billingMonth))
+        : [],
+    [initialInvoices]
+  );
+
+  const [session, setSession] = useState<Extract<AuthSession, { role: 'TENANT' }> | null>(
+    initialSession
+  );
+  const [invoices, setInvoices] = useState<InvoiceDto[]>(initialSorted);
+  const [loading, setLoading] = useState(!initialSession);
+  const [selectedYear, setSelectedYear] = useState<string>(
+    initialSorted[0] ? initialSorted[0].billingMonth.slice(0, 4) : ''
+  );
+  const [selectedInvoiceId, setSelectedInvoiceId] = useState<number | null>(
+    initialSorted[0] ? initialSorted[0].id : null
+  );
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    if (initialSession) return;
     let active = true;
     fetchTenantInvoices()
       .then((data) => {
         if (!active) return;
+        const sorted = [...data.invoices].sort((a, b) =>
+          b.billingMonth.localeCompare(a.billingMonth)
+        );
         setSession(data.session);
-        setInvoices(data.invoices);
+        setInvoices(sorted);
+        if (sorted[0]) {
+          setSelectedYear(sorted[0].billingMonth.slice(0, 4));
+          setSelectedInvoiceId(sorted[0].id);
+        }
       })
       .catch(() => {
         if (active) router.replace('/');
@@ -59,7 +81,50 @@ export function TenantInvoicesView() {
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, initialSession]);
+
+  const years = useMemo(() => {
+    const set = new Set<string>();
+    for (const inv of invoices) set.add(inv.billingMonth.slice(0, 4));
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [invoices]);
+
+  const yearInvoicesDesc = useMemo(() => {
+    return invoices
+      .filter((inv) => inv.billingMonth.startsWith(`${selectedYear}-`))
+      .sort((a, b) => b.billingMonth.localeCompare(a.billingMonth));
+  }, [invoices, selectedYear]);
+
+  const selectedInvoice = useMemo(() => {
+    return (
+      invoices.find((i) => i.id === selectedInvoiceId) ??
+      yearInvoicesDesc[0] ??
+      null
+    );
+  }, [invoices, selectedInvoiceId, yearInvoicesDesc]);
+
+  const selectedGlobalIdx = useMemo(() => {
+    if (!selectedInvoice) return -1;
+    return invoices.findIndex((i) => i.id === selectedInvoice.id);
+  }, [invoices, selectedInvoice]);
+
+  const previousInvoice = useMemo(() => {
+    if (selectedGlobalIdx === -1 || selectedGlobalIdx + 1 >= invoices.length) return null;
+    return invoices[selectedGlobalIdx + 1] ?? null;
+  }, [invoices, selectedGlobalIdx]);
+
+  function selectInvoice(inv: InvoiceDto) {
+    setSelectedInvoiceId(inv.id);
+    setSelectedYear(inv.billingMonth.slice(0, 4));
+  }
+
+  function handleSelectYear(year: string) {
+    setSelectedYear(year);
+    const latestInYear = invoices.find((inv) => inv.billingMonth.startsWith(`${year}-`));
+    if (latestInYear) {
+      setSelectedInvoiceId(latestInYear.id);
+    }
+  }
 
   async function handleLogout() {
     await logoutSession();
@@ -69,7 +134,7 @@ export function TenantInvoicesView() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12 text-center text-sm text-slate-600">
+      <div className="mx-auto max-w-5xl px-4 py-12 text-center text-sm text-slate-600">
         Đang tải hóa đơn phòng của bạn...
       </div>
     );
@@ -78,195 +143,201 @@ export function TenantInvoicesView() {
   if (!session) return null;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 sm:py-10">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-teal-200 bg-white p-5 shadow-xs">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white">
-            <DoorOpen size={26} weight="duotone" aria-hidden="true" />
+    <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-8">
+      <header className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-white p-4 shadow-xs sm:mb-6 sm:p-5">
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-white sm:h-12 sm:w-12">
+            <DoorOpen size={24} weight="duotone" aria-hidden="true" />
           </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold uppercase tracking-wider text-teal-700">
               {session.roomCode} — {session.roomName}
             </p>
-            <h1 className="text-xl font-bold text-teal-950">Xin chào, {session.tenantName}</h1>
+            <h1 className="truncate text-lg font-bold text-teal-950 sm:text-xl">
+              Xin chào, {session.tenantName}
+            </h1>
           </div>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
         >
           <SignOut size={18} aria-hidden="true" />
-          <span>Đăng xuất</span>
+          <span className="hidden sm:inline">Đăng xuất</span>
         </button>
       </header>
 
-      <section aria-labelledby="tenant-invoices-heading" className="space-y-4">
-        <h2
-          id="tenant-invoices-heading"
-          className="flex items-center gap-2 text-base font-semibold text-slate-800"
-        >
-          <Receipt size={20} weight="duotone" className="text-teal-700" aria-hidden="true" />
-          <span>Hóa đơn tiền phòng của bạn ({invoices.length} kỳ)</span>
-        </h2>
+      {invoices.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
+          Chưa có hóa đơn nào được phát hành trong đợt thuê hiện tại.
+        </div>
+      ) : (
+        <>
+          {/* Mobile & Tablet (< lg): Compact 1-bar Year + Horizontal Scrollable Month Pills */}
+          <section
+            aria-label="Chọn nhanh năm và tháng trên di động"
+            className="mb-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs lg:hidden"
+          >
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <label htmlFor="mobile-year-select" className="text-xs font-semibold text-slate-600">
+                  Năm
+                </label>
+                <select
+                  id="mobile-year-select"
+                  value={selectedYear}
+                  onChange={(e) => handleSelectYear(e.target.value)}
+                  className="h-9 rounded-lg border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
+                >
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-        {invoices.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-600">
-            Chưa có hóa đơn nào được phát hành trong đợt thuê hiện tại.
-          </div>
-        ) : (
-          invoices.map((inv, idx) => {
-            const isPaid = inv.paymentStatus === 'PAID';
-            return (
-              <article
-                key={inv.id}
-                className={`rounded-2xl border bg-white p-5 shadow-xs sm:p-6 ${
-                  idx === 0 ? 'border-teal-300 ring-1 ring-teal-600/15' : 'border-slate-200'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-base font-bold text-slate-900">
-                        <CalendarBlank size={18} className="text-teal-700" aria-hidden="true" />
-                        Kỳ tháng {inv.billingMonth}
-                      </span>
+            <div className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1">
+              {yearInvoicesDesc.map((inv) => {
+                const isSelected = selectedInvoice?.id === inv.id;
+                const isPaid = inv.paymentStatus === 'PAID';
+                const monthNum = inv.billingMonth.slice(5, 7);
 
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          isPaid ? 'bg-teal-50 text-teal-800' : 'bg-rose-50 text-rose-800'
+                return (
+                  <button
+                    key={inv.id}
+                    type="button"
+                    onClick={() => selectInvoice(inv)}
+                    className={`flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${isSelected
+                        ? 'border-teal-700 bg-teal-700 text-white shadow-xs'
+                        : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-teal-300'
+                      }`}
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${isSelected
+                          ? isPaid
+                            ? 'bg-teal-200'
+                            : 'bg-rose-300'
+                          : isPaid
+                            ? 'bg-teal-600'
+                            : 'bg-rose-500'
                         }`}
-                      >
-                        {isPaid ? (
-                          <>
-                            <CheckCircle size={14} weight="fill" aria-hidden="true" />
-                            Đã đóng tiền
-                          </>
-                        ) : (
-                          <>
-                            <Clock size={14} weight="fill" aria-hidden="true" />
-                            Chưa đóng tiền
-                          </>
-                        )}
-                      </span>
-
-                      {inv.invoiceType === 'INITIAL_MOVE_IN' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                          <Sparkle size={13} weight="fill" aria-hidden="true" />
-                          Nhận phòng mới
-                        </span>
-                      )}
-                    </div>
-                    {isPaid && inv.paidAt && (
-                      <p className="text-xs text-teal-700">
-                        Chủ trọ đã xác nhận lúc {formatPaidDate(inv.paidAt)}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="text-right">
-                    <span className="block text-xs text-slate-500">Tổng thanh toán</span>
-                    <span className="font-mono text-2xl font-bold text-teal-700 tabular-nums">
-                      {formatVnd(inv.totalAmountVnd)}
+                    />
+                    <span className="font-mono text-xs font-bold whitespace-nowrap">T{monthNum}</span>
+                    <span
+                      className={`font-mono text-[11px] tabular-nums whitespace-nowrap ${isSelected ? 'text-teal-100' : 'text-slate-500'
+                        }`}
+                    >
+                      {formatShortVnd(inv.totalAmountVnd)}
                     </span>
-                  </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Desktop (>= lg) 2-Column Layout + Mobile Invoice Detail */}
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+            <section
+              aria-label="Chọn năm và tháng xem hóa đơn"
+              className="hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-xs lg:sticky lg:top-6 lg:col-span-4 lg:block"
+            >
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <CalendarBlank size={18} className="text-teal-700" aria-hidden="true" />
+                  <span>Chọn kỳ hóa đơn</span>
+                </h2>
+
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="desktop-year-select" className="text-xs font-medium text-slate-500">
+                    Năm
+                  </label>
+                  <select
+                    id="desktop-year-select"
+                    value={selectedYear}
+                    onChange={(e) => handleSelectYear(e.target.value)}
+                    className="h-9 rounded-xl border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-bold text-slate-900 focus:border-teal-700 focus:bg-white focus:outline-none"
+                  >
+                    {years.map((y) => (
+                      <option key={y} value={y}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+              </div>
 
-                <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl bg-slate-50 p-3.5">
-                    <dt className="text-xs font-medium text-slate-500">Tiền phòng cơ bản</dt>
-                    <dd className="mt-1 font-mono text-base font-semibold text-slate-900 tabular-nums">
-                      {formatVnd(inv.roomRentVnd)}
-                    </dd>
-                  </div>
+              <div className="grid grid-cols-2 gap-2">
+                {yearInvoicesDesc.map((inv) => {
+                  const isSelected = selectedInvoice?.id === inv.id;
+                  const isPaid = inv.paymentStatus === 'PAID';
+                  const monthNum = inv.billingMonth.slice(5, 7);
 
-                  <div className="rounded-xl bg-slate-50 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-xs font-medium text-slate-600">
-                      <Wrench size={14} aria-hidden="true" /> Tiền dịch vụ chung
-                    </dt>
-                    <dd className="mt-1 font-mono text-base font-semibold text-slate-900 tabular-nums">
-                      {formatVnd(inv.commonServiceFeeVnd)}
-                    </dd>
-                  </div>
-
-                  <div className="rounded-xl bg-amber-50/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-xs font-medium text-amber-900">
-                      <Lightning size={15} weight="duotone" aria-hidden="true" />
-                      Điện ({inv.prevElectricIndex} → {inv.currElectricIndex} = {inv.electricUsage} kWh)
-                    </dt>
-                    <dd className="mt-1 font-mono text-base font-semibold text-slate-900 tabular-nums">
-                      {formatVnd(inv.electricFeeVnd)}
-                    </dd>
-                  </div>
-
-                  <div className="rounded-xl bg-sky-50/70 p-3.5">
-                    <dt className="flex items-center gap-1.5 text-xs font-medium text-sky-900">
-                      <Drop size={15} weight="duotone" aria-hidden="true" />
-                      Nước ({inv.prevWaterIndex} → {inv.currWaterIndex} = {inv.waterUsage} m³)
-                    </dt>
-                    <dd className="mt-1 font-mono text-base font-semibold text-slate-900 tabular-nums">
-                      {formatVnd(inv.waterFeeVnd)}
-                    </dd>
-                  </div>
-                </dl>
-
-                {inv.extraFeeVnd > 0 && (
-                  <div className="mt-3 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-950">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <PlusCircle size={15} weight="fill" className="text-amber-700" aria-hidden="true" />
-                      Phụ thu{inv.extraFeeNote ? `: ${inv.extraFeeNote}` : ''}
-                    </span>
-                    <span className="font-mono font-bold tabular-nums">{formatVnd(inv.extraFeeVnd)}</span>
-                  </div>
-                )}
-
-                {(inv.electricPhotoPath || inv.waterPhotoPath) && (
-                  <div className="mt-4 border-t border-slate-100 pt-4">
-                    <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                      <ImageIcon size={15} aria-hidden="true" />
-                      Ảnh chụp đồng hồ đối chứng (bấm để phóng to)
-                    </p>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {inv.electricPhotoPath && (
-                        <button
-                          type="button"
-                          onClick={() => setZoomPhotoUrl(getMeterPhotoUrl(inv.electricPhotoPath!))}
-                          className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-left hover:border-teal-400"
+                  return (
+                    <button
+                      key={inv.id}
+                      type="button"
+                      onClick={() => selectInvoice(inv)}
+                      className={`flex flex-col justify-between rounded-xl border p-2.5 text-left transition-colors ${isSelected
+                          ? 'border-teal-600 bg-teal-50/70 ring-1 ring-teal-600/20'
+                          : 'border-slate-200 bg-white hover:border-teal-300 hover:bg-slate-50/60'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span
+                          className={`inline-flex h-6 items-center rounded-md px-2 font-mono text-xs font-bold ${isSelected ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-800'
+                            }`}
                         >
-                          <img
-                            src={getMeterPhotoUrl(inv.electricPhotoPath)}
-                            alt={`Ảnh đồng hồ điện kỳ ${inv.billingMonth}`}
-                            className="h-36 w-full object-cover"
+                          Tháng {monthNum}
+                        </span>
+                        {isPaid ? (
+                          <CheckCircle
+                            size={15}
+                            weight="fill"
+                            className="shrink-0 text-teal-600"
+                            aria-label="Đã đóng tiền"
                           />
-                          <span className="block px-3 py-1.5 text-xs font-medium text-slate-700">
-                            Đồng hồ Điện (chỉ số mới: {inv.currElectricIndex})
-                          </span>
-                        </button>
-                      )}
-                      {inv.waterPhotoPath && (
-                        <button
-                          type="button"
-                          onClick={() => setZoomPhotoUrl(getMeterPhotoUrl(inv.waterPhotoPath!))}
-                          className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-left hover:border-teal-400"
+                        ) : (
+                          <Clock
+                            size={15}
+                            weight="fill"
+                            className="shrink-0 text-rose-600"
+                            aria-label="Chưa đóng tiền"
+                          />
+                        )}
+                      </div>
+
+                      <div className="mt-2 flex items-baseline justify-between gap-1">
+                        <span
+                          className={`text-[11px] font-semibold ${isPaid ? 'text-teal-700' : 'text-rose-700'
+                            }`}
                         >
-                          <img
-                            src={getMeterPhotoUrl(inv.waterPhotoPath)}
-                            alt={`Ảnh đồng hồ nước kỳ ${inv.billingMonth}`}
-                            className="h-36 w-full object-cover"
-                          />
-                          <span className="block px-3 py-1.5 text-xs font-medium text-slate-700">
-                            Đồng hồ Nước (chỉ số mới: {inv.currWaterIndex})
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </article>
-            );
-          })
-        )}
-      </section>
+                          {isPaid ? 'Đã đóng' : 'Chưa đóng'}
+                        </span>
+                        <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                          {formatShortVnd(inv.totalAmountVnd)}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section aria-label="Chi tiết hóa đơn tháng đang chọn" className="lg:col-span-8">
+              {selectedInvoice && (
+                <TenantInvoiceDetailCard
+                  invoice={selectedInvoice}
+                  previousInvoice={previousInvoice}
+                  onZoomPhoto={setZoomPhotoUrl}
+                />
+              )}
+            </section>
+          </div>
+        </>
+      )}
 
       {zoomPhotoUrl && (
         <div

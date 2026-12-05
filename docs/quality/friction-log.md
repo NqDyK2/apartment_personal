@@ -40,3 +40,11 @@ Use `node scripts/harness.mjs log-friction "<short summary>"` or invoke the `har
   - Scoped `listMonthlyInvoicesForLandlord` strictly to `tenancies.status = 'ACTIVE'` and keyed UI lookups by `tenancyId` instead of `roomId`.
   - Added regression test `FRIC-003 regression` in `apps/api/src/presentation/__tests__/billing-and-payment.test.ts`.
 - **Verification**: `node scripts/harness.mjs verify` passes.
+
+### [2026-12-06] FRIC-004 — `harness verify` (`next build`) Overwrote Live `next dev` `.next` Directory
+- **Symptom (Hiện tượng)**: After agent edits + `node scripts/harness.mjs verify`, refreshing the browser while `npm run dev` was running got stuck on `"Đang tải hóa đơn phòng của bạn..."` because `next build` overwrote `.next/` chunk manifests underneath the active `next dev` process, preventing client hydration.
+- **Root Cause Category**: `Harness Verification Side-Effect` | `Client-Only Data Fetching`
+- **Harness Upgrade Applied (Giải pháp đóng gói vào Kit)**:
+  - Configured `distDir: process.env.NEXT_DIST_DIR || '.next'` in `apps/web/next.config.mjs` and injected `NEXT_DIST_DIR=.next-verify` inside `scripts/harness-lib.mjs` so verification builds never collide with a running `next dev` server.
+  - Upgraded `/tenant/invoices` (`page.tsx`) to fetch initial data server-side via `cookies()`, eliminating the client loading flash completely.
+- **Verification**: `node scripts/harness.mjs verify` passes cleanly into `.next-verify/`.

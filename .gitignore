@@ -8,6 +8,7 @@ node_modules/
 dist/
 build/
 .next/
+.next-verify/
 out/
 coverage/
 __pycache__/

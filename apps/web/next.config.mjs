@@ -6,6 +6,7 @@ const isStandalone = process.env.NEXT_STANDALONE === 'true';
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   ...(isStandalone
     ? {
         output: 'standalone',

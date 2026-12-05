@@ -8,6 +8,7 @@ export default tseslint.config(
       '**/node_modules/**',
       '**/dist/**',
       '**/.next/**',
+      '**/.next-verify/**',
       '**/out/**',
       '**/coverage/**',
       '.harness/**',
