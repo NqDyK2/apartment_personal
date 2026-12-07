@@ -2,6 +2,7 @@ import type {
   ActiveTenancySummary,
   AssignTenantResult,
   BulkUpdateRoomPricesInput,
+  CoTenantDto,
   CreateRoomInput,
   InvoiceDto,
   PublicRoomOption,
@@ -32,7 +33,19 @@ export interface RoomRepositoryPort {
   findActiveTenancyForLogin(
     roomId: number,
     normalizedPhone: string
-  ): Promise<{ room: RoomDto; tenancy: ActiveTenancySummary } | null>;
+  ): Promise<{
+    room: RoomDto;
+    tenancy: ActiveTenancySummary;
+    loggedInName: string;
+    isPrimaryTenant: boolean;
+    coTenantId: number | null;
+  } | null>;
   assignNewTenantTransactional(input: AssignNewTenantPersistenceInput): Promise<AssignTenantResult>;
   listInvoicesForTenancy(tenancyId: number): Promise<InvoiceDto[]>;
+  listCoTenants(tenancyId: number): Promise<CoTenantDto[]>;
+  addCoTenant(
+    tenancyId: number,
+    input: { fullName: string; normalizedPhone: string }
+  ): Promise<CoTenantDto>;
+  removeCoTenant(tenancyId: number, coTenantId: number): Promise<boolean>;
 }

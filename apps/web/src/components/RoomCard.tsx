@@ -10,6 +10,7 @@ import {
   Phone,
   PlusCircle,
   UserPlus,
+  Users,
   UserSwitch,
   Wrench,
 } from '@phosphor-icons/react';
@@ -19,6 +20,7 @@ interface RoomCardProps {
   currentMonthInvoice?: LandlordInvoiceItem;
   onEdit: (room: RoomDto) => void;
   onAssignTenant: (room: RoomDto) => void;
+  onManageCoTenants?: (room: RoomDto) => void;
   onTogglePaid?: (invoice: LandlordInvoiceItem) => void;
 }
 
@@ -27,6 +29,7 @@ export function RoomCard({
   currentMonthInvoice,
   onEdit,
   onAssignTenant,
+  onManageCoTenants,
   onTogglePaid,
 }: RoomCardProps) {
   const isOccupied = room.status === 'OCCUPIED' && room.activeTenancy;
@@ -110,6 +113,12 @@ export function RoomCard({
                   <Phone size={13} aria-hidden="true" />
                   <span>{room.activeTenancy.tenantPhone}</span>
                 </p>
+                {room.activeTenancy.coTenants.length > 0 && (
+                  <p className="mt-1 inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-teal-800">
+                    <Users size={12} aria-hidden="true" />
+                    +{room.activeTenancy.coTenants.length} người ở cùng
+                  </p>
+                )}
               </div>
               {currentMonthInvoice && (
                 <button
@@ -153,6 +162,17 @@ export function RoomCard({
           <PencilSimple size={15} aria-hidden="true" />
           <span>Sửa</span>
         </button>
+
+        {isOccupied && onManageCoTenants && (
+          <button
+            type="button"
+            onClick={() => onManageCoTenants(room)}
+            className="inline-flex h-9 items-center gap-1 rounded-xl border border-teal-200 bg-teal-50/70 px-2.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+          >
+            <Users size={15} aria-hidden="true" />
+            <span>Ở cùng</span>
+          </button>
+        )}
 
         <button
           type="button"

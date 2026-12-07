@@ -28,6 +28,8 @@ export const TenantSessionSchema = z.object({
   roomName: z.string(),
   tenancyId: z.number().int().positive(),
   tenantName: z.string(),
+  isPrimaryTenant: z.boolean().default(true),
+  coTenantId: z.number().int().positive().nullable().default(null),
 });
 
 export const AuthSessionSchema = z.discriminatedUnion('role', [

@@ -1,7 +1,9 @@
 import type {
+  AddCoTenantInput,
   AssignNewTenantInput,
   AssignTenantResult,
   BulkUpdateRoomPricesInput,
+  CoTenantDto,
   CreateRoomInput,
   InvoiceDto,
   PublicRoomOption,
@@ -96,5 +98,67 @@ export class BulkUpdateRoomPricesUseCase {
 
   execute(input: BulkUpdateRoomPricesInput): Promise<{ updatedCount: number; rooms: RoomDto[] }> {
     return this.roomRepo.bulkUpdateRoomPrices(input);
+  }
+}
+
+export class ManageCoTenantsUseCase {
+  constructor(private readonly roomRepo: RoomRepositoryPort) {}
+
+  listByTenancy(tenancyId: number): Promise<CoTenantDto[]> {
+    return this.roomRepo.listCoTenants(tenancyId);
+  }
+
+  async getRoomMembersForTenancy(
+    roomId: number,
+    tenancyId: number
+  ): Promise<{
+    primaryTenant: { fullName: string; phone: string } | null;
+    coTenants: CoTenantDto[];
+  }> {
+    const room = await this.roomRepo.findRoomById(roomId);
+    const primaryTenant =
+      room?.activeTenancy && room.activeTenancy.id === tenancyId
+        ? {
+            fullName: room.activeTenancy.tenantName,
+            phone: room.activeTenancy.tenantPhone,
+          }
+        : null;
+    const coTenants = await this.roomRepo.listCoTenants(tenancyId);
+    return { primaryTenant, coTenants };
+  }
+
+  async addByTenancy(tenancyId: number, input: AddCoTenantInput): Promise<CoTenantDto> {
+    const normalizedPhone = normalizeTenantPhone(input.phone);
+    return this.roomRepo.addCoTenant(tenancyId, {
+      fullName: input.fullName.trim(),
+      normalizedPhone,
+    });
+  }
+
+  async addByRoom(roomId: number, input: AddCoTenantInput): Promise<CoTenantDto> {
+    const room = await this.roomRepo.findRoomById(roomId);
+    if (!room || !room.activeTenancy) {
+      throw new ApplicationError(
+        'ROOM_NOT_OCCUPIED',
+        `Phòng #${roomId} hiện chưa có người thuê chính để thêm người ở cùng.`,
+        400
+      );
+    }
+    return this.addByTenancy(room.activeTenancy.id, input);
+  }
+
+  async removeByTenancy(tenancyId: number, coTenantId: number): Promise<void> {
+    const deleted = await this.roomRepo.removeCoTenant(tenancyId, coTenantId);
+    if (!deleted) {
+      throw new ApplicationError('CO_TENANT_NOT_FOUND', 'Không tìm thấy người ở cùng này.', 404);
+    }
+  }
+
+  async removeByRoom(roomId: number, coTenantId: number): Promise<void> {
+    const room = await this.roomRepo.findRoomById(roomId);
+    if (!room || !room.activeTenancy) {
+      throw new ApplicationError('ROOM_NOT_OCCUPIED', `Phòng #${roomId} hiện không có đợt thuê đang hoạt động.`, 400);
+    }
+    await this.removeByTenancy(room.activeTenancy.id, coTenantId);
   }
 }

@@ -7,11 +7,13 @@ import {
   Clock,
   DoorOpen,
   SignOut,
+  Users,
   X,
 } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchTenantInvoices, logoutSession } from '@/lib/api-client';
+import { CoTenantsModal } from './CoTenantsModal';
 import { TenantInvoiceDetailCard } from './TenantInvoiceDetailCard';
 import { SelectDropdown } from './ui/SelectDropdown';
 
@@ -56,6 +58,7 @@ export function TenantInvoicesView({
     initialSorted[0] ? initialSorted[0].id : null
   );
   const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
+  const [coTenantsOpen, setCoTenantsOpen] = useState(false);
 
   useEffect(() => {
     if (initialSession) return;
@@ -159,14 +162,24 @@ export function TenantInvoicesView({
             </h1>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-        >
-          <SignOut size={18} aria-hidden="true" />
-          <span className="hidden sm:inline">Đăng xuất</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCoTenantsOpen(true)}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50/70 px-3 text-sm font-semibold text-teal-800 transition-colors hover:bg-teal-100"
+          >
+            <Users size={18} aria-hidden="true" />
+            <span className="hidden sm:inline">Thêm bạn cùng phòng</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <SignOut size={18} aria-hidden="true" />
+            <span className="hidden sm:inline">Đăng xuất</span>
+          </button>
+        </div>
       </header>
 
       {invoices.length === 0 ? (
@@ -330,6 +343,16 @@ export function TenantInvoicesView({
             </section>
           </div>
         </>
+      )}
+
+      {coTenantsOpen && (
+        <CoTenantsModal
+          mode="TENANT"
+          roomCode={session.roomCode}
+          currentCoTenantId={session.coTenantId ?? null}
+          isCurrentPrimaryTenant={session.isPrimaryTenant ?? true}
+          onClose={() => setCoTenantsOpen(false)}
+        />
       )}
 
       {zoomPhotoUrl && (

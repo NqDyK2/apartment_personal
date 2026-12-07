@@ -3,6 +3,7 @@ import type {
   ActiveTenancySummary,
   AssignTenantResult,
   BulkUpdateRoomPricesInput,
+  CoTenantDto,
   CreateRoomInput,
   InvoiceDto,
   PublicRoomOption,
@@ -16,72 +17,13 @@ import type {
 } from '../../application/ports/room-tenancy-ports';
 import { buildInitialMoveInInvoice } from '../../domain/services/tenancy-turnover';
 import { getDb } from './client';
-import { invoices, rooms, tenancies } from './schema';
-
-function mapTenancy(row: typeof tenancies.$inferSelect): ActiveTenancySummary {
-  return {
-    id: row.id,
-    tenantName: row.tenantName,
-    tenantPhone: row.tenantPhone,
-    tenantNote: row.tenantNote,
-    initialElectricIndex: row.initialElectricIndex,
-    initialWaterIndex: row.initialWaterIndex,
-    startDate: row.startDate.toISOString(),
-  };
-}
-
-function mapRoom(
-  row: typeof rooms.$inferSelect,
-  activeTenancy: typeof tenancies.$inferSelect | null
-): RoomDto {
-  return {
-    id: row.id,
-    code: row.code,
-    name: row.name,
-    floor: row.floor,
-    utilityGroupCode: row.utilityGroupCode ?? null,
-    baseRentVnd: row.baseRentVnd,
-    electricUnitPriceVnd: row.electricUnitPriceVnd,
-    waterUnitPriceVnd: row.waterUnitPriceVnd,
-    commonServiceFeeVnd: row.commonServiceFeeVnd,
-    extraFeeVnd: row.extraFeeVnd,
-    extraFeeNote: row.extraFeeNote,
-    status: row.status === 'OCCUPIED' ? 'OCCUPIED' : 'AVAILABLE',
-    activeTenancy: activeTenancy ? mapTenancy(activeTenancy) : null,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
-
-function mapInvoice(row: typeof invoices.$inferSelect): InvoiceDto {
-  return {
-    id: row.id,
-    roomId: row.roomId,
-    tenancyId: row.tenancyId,
-    billingMonth: row.billingMonth,
-    invoiceType: row.invoiceType === 'MONTHLY_CYCLE' ? 'MONTHLY_CYCLE' : 'INITIAL_MOVE_IN',
-    roomRentVnd: row.roomRentVnd,
-    commonServiceFeeVnd: row.commonServiceFeeVnd,
-    extraFeeVnd: row.extraFeeVnd,
-    extraFeeNote: row.extraFeeNote,
-    prevElectricIndex: row.prevElectricIndex,
-    currElectricIndex: row.currElectricIndex,
-    electricUsage: row.electricUsage,
-    electricUnitPriceVnd: row.electricUnitPriceVnd,
-    electricFeeVnd: row.electricFeeVnd,
-    electricPhotoPath: row.electricPhotoPath ?? null,
-    prevWaterIndex: row.prevWaterIndex,
-    currWaterIndex: row.currWaterIndex,
-    waterUsage: row.waterUsage,
-    waterUnitPriceVnd: row.waterUnitPriceVnd,
-    waterFeeVnd: row.waterFeeVnd,
-    waterPhotoPath: row.waterPhotoPath ?? null,
-    totalAmountVnd: row.totalAmountVnd,
-    paymentStatus: row.paymentStatus === 'PAID' ? 'PAID' : 'UNPAID',
-    paidAt: row.paidAt ? row.paidAt.toISOString() : null,
-    createdAt: row.createdAt.toISOString(),
-  };
-}
+import {
+  deleteCoTenant,
+  fetchCoTenantsMap,
+  insertCoTenant,
+} from './drizzle-co-tenant-queries';
+import { mapInvoice, mapRoom, mapTenancy } from './drizzle-mappers';
+import { invoices, rooms, tenancies, tenancyCoTenants } from './schema';
 
 export class DrizzleRoomTenancyRepository implements RoomRepositoryPort {
   async listRoomsWithActiveTenancy(): Promise<RoomDto[]> {
@@ -96,8 +38,12 @@ export class DrizzleRoomTenancyRepository implements RoomRepositoryPort {
     for (const t of activeTenancyRows) {
       byRoomId.set(t.roomId, t);
     }
+    const coTenantsMap = await fetchCoTenantsMap(activeTenancyRows.map((t) => t.id));
 
-    return roomRows.map((r) => mapRoom(r, byRoomId.get(r.id) ?? null));
+    return roomRows.map((r) => {
+      const t = byRoomId.get(r.id) ?? null;
+      return mapRoom(r, t, t ? (coTenantsMap.get(t.id) ?? []) : []);
+    });
   }
 
   async listPublicOccupiedRooms(): Promise<PublicRoomOption[]> {
@@ -274,28 +220,57 @@ export class DrizzleRoomTenancyRepository implements RoomRepositoryPort {
   async findActiveTenancyForLogin(
     roomId: number,
     normalizedPhone: string
-  ): Promise<{ room: RoomDto; tenancy: ActiveTenancySummary } | null> {
+  ): Promise<{
+    room: RoomDto;
+    tenancy: ActiveTenancySummary;
+    loggedInName: string;
+    isPrimaryTenant: boolean;
+    coTenantId: number | null;
+  } | null> {
     const db = getDb();
     const [roomRow] = await db.select().from(rooms).where(eq(rooms.id, roomId)).limit(1);
     if (!roomRow) return null;
 
-    const [tenancyRow] = await db
+    const [activeTenancy] = await db
       .select()
       .from(tenancies)
+      .where(and(eq(tenancies.roomId, roomId), eq(tenancies.status, 'ACTIVE')))
+      .limit(1);
+
+    if (!activeTenancy) return null;
+
+    const coTenantsMap = await fetchCoTenantsMap([activeTenancy.id]);
+    const coTenants = coTenantsMap.get(activeTenancy.id) ?? [];
+
+    if (activeTenancy.tenantPhone === normalizedPhone) {
+      return {
+        room: mapRoom(roomRow, activeTenancy, coTenants),
+        tenancy: mapTenancy(activeTenancy, coTenants),
+        loggedInName: activeTenancy.tenantName,
+        isPrimaryTenant: true,
+        coTenantId: null,
+      };
+    }
+
+    const [coTenantRow] = await db
+      .select()
+      .from(tenancyCoTenants)
       .where(
         and(
-          eq(tenancies.roomId, roomId),
-          eq(tenancies.status, 'ACTIVE'),
-          eq(tenancies.tenantPhone, normalizedPhone)
+          eq(tenancyCoTenants.tenancyId, activeTenancy.id),
+          eq(tenancyCoTenants.phone, normalizedPhone)
         )
       )
       .limit(1);
 
-    if (!tenancyRow) return null;
+    if (!coTenantRow) return null;
 
     return {
-      room: mapRoom(roomRow, tenancyRow),
-      tenancy: mapTenancy(tenancyRow),
+      room: mapRoom(roomRow, activeTenancy, coTenants),
+      tenancy: mapTenancy(activeTenancy, coTenants),
+      loggedInName: coTenantRow.fullName,
+      isPrimaryTenant: false,
+      coTenantId: coTenantRow.id,
     };
   }
 
@@ -380,5 +355,21 @@ export class DrizzleRoomTenancyRepository implements RoomRepositoryPort {
       .where(eq(invoices.tenancyId, tenancyId))
       .orderBy(desc(invoices.billingMonth), desc(invoices.id));
     return rows.map(mapInvoice);
+  }
+
+  async listCoTenants(tenancyId: number): Promise<CoTenantDto[]> {
+    const map = await fetchCoTenantsMap([tenancyId]);
+    return map.get(tenancyId) ?? [];
+  }
+
+  addCoTenant(
+    tenancyId: number,
+    input: { fullName: string; normalizedPhone: string }
+  ): Promise<CoTenantDto> {
+    return insertCoTenant(tenancyId, input);
+  }
+
+  removeCoTenant(tenancyId: number, coTenantId: number): Promise<boolean> {
+    return deleteCoTenant(tenancyId, coTenantId);
   }
 }

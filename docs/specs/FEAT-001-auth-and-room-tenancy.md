@@ -18,6 +18,7 @@ Thiết lập cơ chế đăng nhập tối giản nhưng chặt chẽ cho hai n
   - Khởi tạo tự động sơ đồ tòa nhà chuẩn 7 tầng (`P1` ở tầng 1; `P201..P203` đến `P601..P603` ở tầng 2–6; `P701`, `P702 bé`, `P702 to` ở tầng 7 với `utilityGroupCode = CLUSTER_702`) để Chủ trọ không phải nhập tay từng phòng.
   - Quản lý danh mục Phòng (`Room`): Tạo phòng mới, sửa tên phòng, tầng (`floor`), nhóm đồng hồ (`utilityGroupCode`), giá phòng cơ bản (`baseRentVnd`), đơn giá điện (`electricUnitPriceVnd`), đơn giá nước (`waterUnitPriceVnd`).
   - Nghiệp vụ **Thêm / Đổi Người Thuê Mới (`AssignNewTenant`)**: Nhập thông tin cơ bản (Họ tên, SĐT dùng làm mật khẩu phòng, ngày vào ở, ghi chú/CCCD tùy chọn, chỉ số điện bàn giao `initialElectricIndex`, chỉ số nước bàn giao `initialWaterIndex`).
+  - Nghiệp vụ **Người ở cùng (`CoTenant`)**: Cả **Chủ trọ** và **Người thuê** đều có thể thêm/xóa người ở cùng (Họ tên + SĐT chuẩn hóa) vào đợt thuê `ACTIVE` hiện tại. SĐT của người ở cùng cũng dùng để đăng nhập vào cổng Người thuê xem hóa đơn của phòng đó, và tự động mất quyền khi phòng đổi sang người thuê mới.
 - **Out of Scope (Chưa làm ở phiên bản này)**:
   - Đăng ký nhiều tài khoản chủ trọ (multi-tenant SaaS) hoặc chức năng quên mật khẩu qua SMS OTP.
 

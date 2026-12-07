@@ -1,4 +1,5 @@
 import {
+  AddCoTenantSchema,
   AssignNewTenantSchema,
   BulkUpdateRoomPricesSchema,
   CreateRoomSchema,
@@ -11,6 +12,7 @@ import type {
   BulkUpdateRoomPricesUseCase,
   CreateRoomUseCase,
   ListRoomsUseCase,
+  ManageCoTenantsUseCase,
   SeedPresetRoomsUseCase,
   UpdateRoomUseCase,
 } from '../../application/use-cases/room-tenancy-use-cases';
@@ -23,6 +25,7 @@ export interface RoomRouterDeps {
   assignNewTenant: AssignNewTenantUseCase;
   seedPresetRooms: SeedPresetRoomsUseCase;
   bulkUpdateRoomPrices: BulkUpdateRoomPricesUseCase;
+  manageCoTenants: ManageCoTenantsUseCase;
 }
 
 function parseRoomId(rawId: string | undefined): number {
@@ -92,6 +95,28 @@ export function createRoomRouter(deps: RoomRouterDeps): Router {
       const input = AssignNewTenantSchema.parse(req.body);
       const result = await deps.assignNewTenant.execute(roomId, input);
       res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/rooms/:id/co-tenants', async (req, res, next) => {
+    try {
+      const roomId = parseRoomId(req.params.id);
+      const input = AddCoTenantSchema.parse(req.body);
+      const coTenant = await deps.manageCoTenants.addByRoom(roomId, input);
+      res.status(201).json({ coTenant });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/rooms/:id/co-tenants/:coTenantId', async (req, res, next) => {
+    try {
+      const roomId = parseRoomId(req.params.id);
+      const coTenantId = parseRoomId(req.params.coTenantId);
+      await deps.manageCoTenants.removeByRoom(roomId, coTenantId);
+      res.status(200).json({ ok: true });
     } catch (err) {
       next(err);
     }

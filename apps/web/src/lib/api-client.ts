@@ -1,9 +1,11 @@
 import {
+  type AddCoTenantInput,
   type AssignNewTenantInput,
   type AssignTenantResult,
   type AuthSession,
   type BillingDraftResponse,
   type BulkUpdateRoomPricesInput,
+  type CoTenantDto,
   type CreateRoomInput,
   HealthResponseSchema,
   type HealthResponse,
@@ -244,4 +246,44 @@ export async function updateInvoicePaymentStatus(
     }
   );
   return data.invoice;
+}
+
+export async function addCoTenantAsLandlord(
+  roomId: number,
+  input: AddCoTenantInput
+): Promise<CoTenantDto> {
+  const data = await requestJson<{ coTenant: CoTenantDto }>(`/api/v1/rooms/${roomId}/co-tenants`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.coTenant;
+}
+
+export async function removeCoTenantAsLandlord(roomId: number, coTenantId: number): Promise<void> {
+  await requestJson<{ ok: boolean }>(`/api/v1/rooms/${roomId}/co-tenants/${coTenantId}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function fetchCoTenantsAsTenant(): Promise<{
+  primaryTenant: { fullName: string; phone: string } | null;
+  coTenants: CoTenantDto[];
+}> {
+  return requestJson('/api/v1/tenant/co-tenants', {
+    cache: 'no-store',
+  });
+}
+
+export async function addCoTenantAsTenant(input: AddCoTenantInput): Promise<CoTenantDto> {
+  const data = await requestJson<{ coTenant: CoTenantDto }>('/api/v1/tenant/co-tenants', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.coTenant;
+}
+
+export async function removeCoTenantAsTenant(coTenantId: number): Promise<void> {
+  await requestJson<{ ok: boolean }>(`/api/v1/tenant/co-tenants/${coTenantId}`, {
+    method: 'DELETE',
+  });
 }

@@ -2,18 +2,13 @@
 
 import type { LandlordInvoiceItem, RoomDto } from '@motel/shared';
 import {
-  Buildings,
-  ChartBar,
   CheckCircle,
   CurrencyCircleDollar,
   MagnifyingGlass,
   Plus,
-  Scan,
-  SignOut,
   Sparkle,
   Stack,
 } from '@phosphor-icons/react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -26,6 +21,8 @@ import {
 } from '@/lib/api-client';
 import { AssignTenantModal } from './AssignTenantModal';
 import { BulkPriceModal } from './BulkPriceModal';
+import { CoTenantsModal } from './CoTenantsModal';
+import { LandlordHeader } from './LandlordHeader';
 import { RoomCard } from './RoomCard';
 import { RoomFormModal } from './RoomFormModal';
 
@@ -43,6 +40,7 @@ export function LandlordRoomsDashboard() {
 
   const [roomModalTarget, setRoomModalTarget] = useState<RoomDto | null | undefined>(undefined);
   const [assignTarget, setAssignTarget] = useState<RoomDto | null>(null);
+  const [coTenantsRoom, setCoTenantsRoom] = useState<RoomDto | null>(null);
   const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -157,46 +155,7 @@ export function LandlordRoomsDashboard() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-white">
-            <Buildings size={22} weight="duotone" aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">Quản lý Khu trọ 7 Tầng</h1>
-            <p className="text-xs text-slate-500">Quản trị viên: {displayName}</p>
-          </div>
-        </div>
-
-        <nav aria-label="Menu chủ trọ" className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-teal-50 px-3.5 text-sm font-semibold text-teal-800">
-            <Buildings size={18} weight="duotone" aria-hidden="true" />
-            Sơ đồ Phòng
-          </span>
-          <Link
-            href="/landlord/billing"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Scan size={18} aria-hidden="true" />
-            Chốt Hóa đơn &amp; Thu tiền
-          </Link>
-          <span
-            title="Sẽ mở ở FEAT-004"
-            className="inline-flex h-10 cursor-not-allowed items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-400"
-          >
-            <ChartBar size={18} aria-hidden="true" />
-            Thống kê (FEAT-004)
-          </span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <SignOut size={18} aria-hidden="true" />
-            <span>Đăng xuất</span>
-          </button>
-        </nav>
-      </header>
+      <LandlordHeader activeTab="rooms" displayName={displayName} onLogout={handleLogout} />
 
       {toast && (
         <div
@@ -341,6 +300,7 @@ export function LandlordRoomsDashboard() {
                     }
                     onEdit={setRoomModalTarget}
                     onAssignTenant={setAssignTarget}
+                    onManageCoTenants={setCoTenantsRoom}
                     onTogglePaid={(inv) => void handleTogglePaid(inv)}
                   />
                 ))}
@@ -374,6 +334,21 @@ export function LandlordRoomsDashboard() {
             );
             void loadData();
           }}
+        />
+      )}
+
+      {coTenantsRoom && coTenantsRoom.activeTenancy && (
+        <CoTenantsModal
+          mode="LANDLORD"
+          roomId={coTenantsRoom.id}
+          roomCode={coTenantsRoom.code}
+          initialPrimaryTenant={{
+            fullName: coTenantsRoom.activeTenancy.tenantName,
+            phone: coTenantsRoom.activeTenancy.tenantPhone,
+          }}
+          initialCoTenants={coTenantsRoom.activeTenancy.coTenants}
+          onClose={() => setCoTenantsRoom(null)}
+          onChanged={() => void loadData()}
         />
       )}
 

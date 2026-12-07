@@ -3,6 +3,7 @@ import type {
   AssignTenantResult,
   BillingDraftResponse,
   BulkUpdateRoomPricesInput,
+  CoTenantDto,
   CreateRoomInput,
   InvoiceDto,
   LandlordInvoiceItem,
@@ -12,7 +13,6 @@ import type {
   UpdateRoomInput,
 } from '@motel/shared';
 import { ApplicationError } from '../../application/errors/application-error';
-import type { LandlordAccountRecord, LandlordRepositoryPort } from '../../application/ports/auth-ports';
 import type {
   BillingRepositoryPort,
   UpsertMonthlyInvoicePersistenceInput,
@@ -22,34 +22,16 @@ import type {
   RoomRepositoryPort,
 } from '../../application/ports/room-tenancy-ports';
 import { buildInitialMoveInInvoice } from '../../domain/services/tenancy-turnover';
-
-export class InMemoryLandlordRepo implements LandlordRepositoryPort {
-  private readonly accounts = new Map<string, LandlordAccountRecord>();
-  private seq = 1;
-
-  async findByUsername(username: string): Promise<LandlordAccountRecord | null> {
-    return this.accounts.get(username) ?? null;
-  }
-
-  async ensureSeedAccount(seed: {
-    username: string;
-    passwordHash: string;
-    displayName: string;
-  }): Promise<LandlordAccountRecord> {
-    const existing = this.accounts.get(seed.username);
-    if (existing) return existing;
-    const record: LandlordAccountRecord = { id: this.seq++, ...seed };
-    this.accounts.set(seed.username, record);
-    return record;
-  }
-}
+export { InMemoryLandlordRepo } from './in-memory-landlord-repo';
 
 export class InMemoryRoomTenancyRepo implements RoomRepositoryPort, BillingRepositoryPort {
   public rooms: RoomDto[] = [];
   public tenancies: Array<ActiveTenancySummary & { roomId: number; status: 'ACTIVE' | 'ENDED' }> = [];
+  public coTenants: CoTenantDto[] = [];
   public invoices: InvoiceDto[] = [];
   private roomSeq = 1;
   private tenancySeq = 1;
+  private coTenantSeq = 1;
   private invoiceSeq = 1;
 
   async listRoomsWithActiveTenancy(): Promise<RoomDto[]> {
@@ -150,11 +132,75 @@ export class InMemoryRoomTenancyRepo implements RoomRepositoryPort, BillingRepos
   async findActiveTenancyForLogin(
     roomId: number,
     normalizedPhone: string
-  ): Promise<{ room: RoomDto; tenancy: ActiveTenancySummary } | null> {
+  ): Promise<{
+    room: RoomDto;
+    tenancy: ActiveTenancySummary;
+    loggedInName: string;
+    isPrimaryTenant: boolean;
+    coTenantId: number | null;
+  } | null> {
     const room = await this.findRoomById(roomId);
     if (!room || !room.activeTenancy) return null;
-    if (room.activeTenancy.tenantPhone !== normalizedPhone) return null;
-    return { room, tenancy: room.activeTenancy };
+    if (room.activeTenancy.tenantPhone === normalizedPhone) {
+      return {
+        room,
+        tenancy: room.activeTenancy,
+        loggedInName: room.activeTenancy.tenantName,
+        isPrimaryTenant: true,
+        coTenantId: null,
+      };
+    }
+    const co = this.coTenants.find(
+      (c) => c.tenancyId === room.activeTenancy!.id && c.phone === normalizedPhone
+    );
+    if (!co) return null;
+    return {
+      room,
+      tenancy: room.activeTenancy,
+      loggedInName: co.fullName,
+      isPrimaryTenant: false,
+      coTenantId: co.id,
+    };
+  }
+
+  async listCoTenants(tenancyId: number): Promise<CoTenantDto[]> {
+    return this.coTenants.filter((c) => c.tenancyId === tenancyId);
+  }
+
+  async addCoTenant(
+    tenancyId: number,
+    input: { fullName: string; normalizedPhone: string }
+  ): Promise<CoTenantDto> {
+    const tenancy = this.tenancies.find((t) => t.id === tenancyId && t.status === 'ACTIVE');
+    if (!tenancy) {
+      throw new ApplicationError('TENANCY_NOT_ACTIVE', 'Đợt thuê này không còn hoạt động.', 400);
+    }
+    if (
+      tenancy.tenantPhone === input.normalizedPhone ||
+      this.coTenants.some((c) => c.tenancyId === tenancyId && c.phone === input.normalizedPhone)
+    ) {
+      throw new ApplicationError(
+        'CO_TENANT_PHONE_EXISTS',
+        'Số điện thoại này đã tồn tại trong phòng.',
+        409
+      );
+    }
+    const created: CoTenantDto = {
+      id: this.coTenantSeq++,
+      tenancyId,
+      fullName: input.fullName,
+      phone: input.normalizedPhone,
+      createdAt: new Date().toISOString(),
+    };
+    this.coTenants.push(created);
+    return created;
+  }
+
+  async removeCoTenant(tenancyId: number, coTenantId: number): Promise<boolean> {
+    const idx = this.coTenants.findIndex((c) => c.id === coTenantId && c.tenancyId === tenancyId);
+    if (idx === -1) return false;
+    this.coTenants.splice(idx, 1);
+    return true;
   }
 
   async assignNewTenantTransactional(
@@ -182,6 +228,7 @@ export class InMemoryRoomTenancyRepo implements RoomRepositoryPort, BillingRepos
       initialElectricIndex: input.initialElectricIndex,
       initialWaterIndex: input.initialWaterIndex,
       startDate: new Date().toISOString(),
+      coTenants: [],
       status: 'ACTIVE' as const,
     };
     this.tenancies.push(newTenancy);
@@ -327,6 +374,9 @@ export class InMemoryRoomTenancyRepo implements RoomRepositoryPort, BillingRepos
     const found = this.tenancies.find((t) => t.roomId === roomId && t.status === 'ACTIVE');
     if (!found) return null;
     const { roomId: _r, status: _s, ...summary } = found;
-    return summary;
+    return {
+      ...summary,
+      coTenants: this.coTenants.filter((c) => c.tenancyId === found.id),
+    };
   }
 }

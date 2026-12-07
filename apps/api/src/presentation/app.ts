@@ -25,6 +25,7 @@ import {
   ListPublicOccupiedRoomsUseCase,
   ListRoomsUseCase,
   ListTenancyInvoicesUseCase,
+  ManageCoTenantsUseCase,
   SeedPresetRoomsUseCase,
   UpdateRoomUseCase,
 } from '../application/use-cases/room-tenancy-use-cases';
@@ -75,6 +76,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   const assignNewTenant = new AssignNewTenantUseCase(roomRepo);
   const seedPresetRooms = new SeedPresetRoomsUseCase(roomRepo);
   const bulkUpdateRoomPrices = new BulkUpdateRoomPricesUseCase(roomRepo);
+  const manageCoTenants = new ManageCoTenantsUseCase(roomRepo);
   const listTenancyInvoices = new ListTenancyInvoicesUseCase(roomRepo);
   const getBillingDraft = new GetBillingDraftUseCase(billingRepo);
   const issueMonthlyInvoice = new IssueMonthlyInvoiceUseCase(billingRepo);
@@ -109,9 +111,10 @@ export function createApp(deps: AppDependencies = {}): Express {
       assignNewTenant,
       seedPresetRooms,
       bulkUpdateRoomPrices,
+      manageCoTenants,
     })
   );
-  app.use('/api/v1', createTenantRouter({ listTenancyInvoices }));
+  app.use('/api/v1', createTenantRouter({ listTenancyInvoices, manageCoTenants }));
   app.use(
     '/api/v1',
     createBillingRouter({

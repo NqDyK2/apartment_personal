@@ -74,6 +74,21 @@ export const AssignNewTenantSchema = z.object({
 });
 export type AssignNewTenantInput = z.infer<typeof AssignNewTenantSchema>;
 
+export const CoTenantDtoSchema = z.object({
+  id: z.number().int().positive(),
+  tenancyId: z.number().int().positive(),
+  fullName: z.string(),
+  phone: z.string(),
+  createdAt: z.string(),
+});
+export type CoTenantDto = z.infer<typeof CoTenantDtoSchema>;
+
+export const AddCoTenantSchema = z.object({
+  fullName: z.string().trim().min(1, 'Vui lòng nhập họ tên người ở cùng.').max(120),
+  phone: z.string().trim().min(9, 'Số điện thoại phải có từ 9 đến 11 chữ số.').max(20),
+});
+export type AddCoTenantInput = z.infer<typeof AddCoTenantSchema>;
+
 export const ActiveTenancySummarySchema = z.object({
   id: z.number().int().positive(),
   tenantName: z.string(),
@@ -82,6 +97,7 @@ export const ActiveTenancySummarySchema = z.object({
   initialElectricIndex: z.number().int().min(0),
   initialWaterIndex: z.number().int().min(0),
   startDate: z.string(),
+  coTenants: z.array(CoTenantDtoSchema).default([]),
 });
 export type ActiveTenancySummary = z.infer<typeof ActiveTenancySummarySchema>;
 

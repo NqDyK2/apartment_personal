@@ -70,6 +70,22 @@ export const tenancies = pgTable(
   ]
 );
 
+export const tenancyCoTenants = pgTable(
+  'tenancy_co_tenants',
+  {
+    id: serial('id').primaryKey(),
+    tenancyId: integer('tenancy_id')
+      .notNull()
+      .references(() => tenancies.id, { onDelete: 'cascade' }),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    phone: varchar('phone', { length: 20 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('tenancy_co_tenants_unique_phone_idx').on(table.tenancyId, table.phone),
+  ]
+);
+
 export const invoices = pgTable('invoices', {
   id: serial('id').primaryKey(),
   roomId: integer('room_id')

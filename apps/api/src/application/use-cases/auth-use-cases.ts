@@ -76,7 +76,9 @@ export class LoginTenantUseCase {
       roomCode: match.room.code,
       roomName: match.room.name,
       tenancyId: match.tenancy.id,
-      tenantName: match.tenancy.tenantName,
+      tenantName: match.loggedInName,
+      isPrimaryTenant: match.isPrimaryTenant,
+      coTenantId: match.coTenantId,
     };
 
     return {
