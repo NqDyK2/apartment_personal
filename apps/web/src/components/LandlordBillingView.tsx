@@ -21,6 +21,7 @@ import {
   logoutSession,
   updateInvoicePaymentStatus,
 } from '@/lib/api-client';
+import { ElectricPanelBatchModal } from './ElectricPanelBatchModal';
 import { IssueInvoiceModal } from './IssueInvoiceModal';
 
 export function LandlordBillingView() {
@@ -32,6 +33,7 @@ export function LandlordBillingView() {
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [billingRoomId, setBillingRoomId] = useState<number | null>(null);
+  const [panelModalOpen, setPanelModalOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -160,6 +162,20 @@ export function LandlordBillingView() {
       )}
 
       {/* Month Filter & KPIs */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-slate-600">
+          Chốt từng phòng hoặc quét nhanh 1 ảnh chứa cả 3 đồng hồ điện của 1 tầng.
+        </p>
+        <button
+          type="button"
+          onClick={() => setPanelModalOpen(true)}
+          className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-amber-700"
+        >
+          <Scan size={16} weight="bold" aria-hidden="true" />
+          Quét ảnh 3 đồng hồ điện (1 tầng)
+        </button>
+      </div>
+
       <div className="mb-6 grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <label htmlFor="billing-month" className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -314,6 +330,19 @@ export function LandlordBillingView() {
           onIssued={() => {
             setBillingRoomId(null);
             showToast(`Đã chốt và phát hành hóa đơn tháng ${billingMonth} thành công.`);
+            void loadData();
+          }}
+        />
+      )}
+
+      {panelModalOpen && (
+        <ElectricPanelBatchModal
+          billingMonth={billingMonth}
+          rooms={rooms}
+          onClose={() => setPanelModalOpen(false)}
+          onSaved={(count) => {
+            setPanelModalOpen(false);
+            showToast(`Đã chốt chỉ số điện cho ${count} phòng kỳ ${billingMonth} từ ảnh bảng điện.`);
             void loadData();
           }}
         />

@@ -1,7 +1,12 @@
 'use client';
 
-import { formatVnd, type BillingDraftResponse, type InvoiceDto } from '@motel/shared';
-import { Info, WarningCircle, X } from '@phosphor-icons/react';
+import {
+  formatVnd,
+  type BillingDraftResponse,
+  type InvoiceDto,
+  type OcrScanResult,
+} from '@motel/shared';
+import { Calculator, Info, WarningCircle, X } from '@phosphor-icons/react';
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ApiClientError,
@@ -9,6 +14,7 @@ import {
   issueMonthlyInvoice,
   uploadMeterPhoto,
 } from '@/lib/api-client';
+import { Cluster702SplitModal } from './Cluster702SplitModal';
 import { MeterUploadCard } from './MeterUploadCard';
 
 interface IssueInvoiceModalProps {
@@ -32,14 +38,18 @@ export function IssueInvoiceModal({
   const [prevElectric, setPrevElectric] = useState('0');
   const [currElectric, setCurrElectric] = useState('0');
   const [electricPhotoPath, setElectricPhotoPath] = useState<string | null>(null);
+  const [electricOcr, setElectricOcr] = useState<OcrScanResult | null>(null);
   const [electricNote, setElectricNote] = useState<string | null>(null);
   const [uploadingElectric, setUploadingElectric] = useState(false);
 
   const [prevWater, setPrevWater] = useState('0');
   const [currWater, setCurrWater] = useState('0');
   const [waterPhotoPath, setWaterPhotoPath] = useState<string | null>(null);
+  const [waterOcr, setWaterOcr] = useState<OcrScanResult | null>(null);
   const [waterNote, setWaterNote] = useState<string | null>(null);
   const [uploadingWater, setUploadingWater] = useState(false);
+
+  const [clusterModalOpen, setClusterModalOpen] = useState(false);
 
   const [roomRentVnd, setRoomRentVnd] = useState('0');
   const [commonServiceFeeVnd, setCommonServiceFeeVnd] = useState('0');
@@ -92,20 +102,26 @@ export function IssueInvoiceModal({
     else setUploadingWater(true);
 
     try {
-      const res = await uploadMeterPhoto(file, billingMonth);
+      const prevIdx = Math.trunc(Number(kind === 'electric' ? prevElectric : prevWater));
+      const res = await uploadMeterPhoto(file, billingMonth, {
+        meterType: kind === 'electric' ? 'ELECTRIC' : 'WATER',
+        previousIndex: Number.isInteger(prevIdx) && prevIdx >= 0 ? prevIdx : undefined,
+      });
       if (kind === 'electric') {
         setElectricPhotoPath(res.photoPath);
+        setElectricOcr(res.ocr);
         if (res.ocr.recognizedIndex !== null) {
           setCurrElectric(String(res.ocr.recognizedIndex));
-          setElectricNote(`PaddleOCR đọc được: ${res.ocr.recognizedIndex}`);
+          setElectricNote(null);
         } else {
           setElectricNote(res.ocr.note || 'Đã lưu ảnh. Nhập chỉ số điện mới từ ảnh.');
         }
       } else {
         setWaterPhotoPath(res.photoPath);
+        setWaterOcr(res.ocr);
         if (res.ocr.recognizedIndex !== null) {
           setCurrWater(String(res.ocr.recognizedIndex));
-          setWaterNote(`PaddleOCR đọc được: ${res.ocr.recognizedIndex}`);
+          setWaterNote(null);
         } else {
           setWaterNote(res.ocr.note || 'Đã lưu ảnh. Nhập chỉ số nước mới từ ảnh.');
         }
@@ -203,11 +219,21 @@ export function IssueInvoiceModal({
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             {draft.utilityGroupCode === 'CLUSTER_702' && (
-              <div className="flex items-start gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950">
-                <Info size={16} weight="fill" className="mt-0.5 shrink-0 text-sky-700" aria-hidden="true" />
-                <span>
-                  Phòng thuộc <strong>Cụm 702 (P702 bé &amp; P702 to)</strong>: bạn có thể cộng thêm phần chia đôi điện bếp/nước chung vào mục <strong>Phụ thu</strong> kèm ghi chú rõ ràng.
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-950">
+                <div className="flex items-start gap-2">
+                  <Info size={16} weight="fill" className="mt-0.5 shrink-0 text-sky-700" aria-hidden="true" />
+                  <span>
+                    Phòng thuộc <strong>Cụm 702 (P702 bé &amp; P702 to)</strong> dùng chung điện bếp &amp; nước.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClusterModalOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white hover:bg-sky-800"
+                >
+                  <Calculator size={14} aria-hidden="true" />
+                  Tính chia Cụm 702
+                </button>
               </div>
             )}
 
@@ -219,6 +245,7 @@ export function IssueInvoiceModal({
               usage={electricUsage}
               feeVnd={electricFee}
               photoPath={electricPhotoPath}
+              ocrResult={electricOcr}
               note={electricNote}
               uploading={uploadingElectric}
               onPrevChange={setPrevElectric}
@@ -234,6 +261,7 @@ export function IssueInvoiceModal({
               usage={waterUsage}
               feeVnd={waterFee}
               photoPath={waterPhotoPath}
+              ocrResult={waterOcr}
               note={waterNote}
               uploading={uploadingWater}
               onPrevChange={setPrevWater}
@@ -316,6 +344,20 @@ export function IssueInvoiceModal({
           </form>
         )}
       </div>
+
+      {clusterModalOpen && draft && (
+        <Cluster702SplitModal
+          billingMonth={billingMonth}
+          electricUnitPriceVnd={draft.electricUnitPriceVnd}
+          waterUnitPriceVnd={draft.waterUnitPriceVnd}
+          onClose={() => setClusterModalOpen(false)}
+          onApply={(shareVnd, note) => {
+            setExtraFeeVnd(String(shareVnd));
+            setExtraFeeNote(note);
+            setClusterModalOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -122,6 +122,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       issueMonthlyInvoice,
       listMonthlyInvoices,
       updateInvoicePaymentStatus,
+      listRooms,
       billingRepo,
       meterOcr,
     })

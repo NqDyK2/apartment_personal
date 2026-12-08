@@ -5,6 +5,8 @@ import {
   type AuthSession,
   type BillingDraftResponse,
   type BulkUpdateRoomPricesInput,
+  type Cluster702SplitRequest,
+  type Cluster702SplitResponse,
   type CoTenantDto,
   type CreateRoomInput,
   HealthResponseSchema,
@@ -18,6 +20,7 @@ import {
   type RoomDto,
   type TenantRoomLoginInput,
   type UpdateRoomInput,
+  type UploadElectricPanelResponse,
   type UploadMeterPhotoResponse,
 } from '@motel/shared';
 
@@ -201,12 +204,24 @@ export async function fetchBillingDraft(
 
 export async function uploadMeterPhoto(
   file: File,
-  billingMonth: string
+  billingMonth: string,
+  options?: { meterType?: 'ELECTRIC' | 'WATER'; previousIndex?: number }
 ): Promise<UploadMeterPhotoResponse> {
   const form = new FormData();
   form.append('photo', file);
+  const params = new URLSearchParams({ month: billingMonth });
+  if (options?.meterType) {
+    params.set('meterType', options.meterType);
+  }
+  if (
+    typeof options?.previousIndex === 'number' &&
+    Number.isInteger(options.previousIndex) &&
+    options.previousIndex >= 0
+  ) {
+    params.set('previousIndex', String(options.previousIndex));
+  }
   const res = await fetch(
-    `${getApiBaseUrl()}/api/v1/billing/upload-meter-photo?month=${encodeURIComponent(billingMonth)}`,
+    `${getApiBaseUrl()}/api/v1/billing/upload-meter-photo?${params.toString()}`,
     {
       method: 'POST',
       credentials: 'include',
@@ -220,6 +235,51 @@ export async function uploadMeterPhoto(
     throw new ApiClientError(
       payload.error?.code || 'UPLOAD_FAILED',
       payload.error?.message || 'Không thể tải ảnh đồng hồ lên.',
+      res.status
+    );
+  }
+  return payload;
+}
+
+export async function calculateCluster702SplitApi(
+  input: Cluster702SplitRequest
+): Promise<Cluster702SplitResponse> {
+  const data = await requestJson<{ split: Cluster702SplitResponse }>(
+    '/api/v1/billing/cluster-702/calculate',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+  return data.split;
+}
+
+export async function uploadElectricPanelPhoto(
+  file: File,
+  billingMonth: string,
+  floor?: number
+): Promise<UploadElectricPanelResponse> {
+  const form = new FormData();
+  form.append('photo', file);
+  const params = new URLSearchParams({ month: billingMonth });
+  if (typeof floor === 'number' && Number.isInteger(floor) && floor >= 1) {
+    params.set('floor', String(floor));
+  }
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/billing/upload-electric-panel?${params.toString()}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    }
+  );
+  const payload = (await res.json().catch(() => ({}))) as UploadElectricPanelResponse & {
+    error?: { code?: string; message?: string };
+  };
+  if (!res.ok) {
+    throw new ApiClientError(
+      payload.error?.code || 'PANEL_UPLOAD_FAILED',
+      payload.error?.message || 'Không thể tải và quét ảnh bảng 3 đồng hồ điện.',
       res.status
     );
   }

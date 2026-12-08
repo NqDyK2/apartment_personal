@@ -185,4 +185,45 @@ describe('FEAT-002: Monthly Billing & Payment Status Sync (Landlord + Tenant)', 
     expect(listRes.body.invoices).toHaveLength(1);
     expect(listRes.body.invoices[0]?.tenantName).toBe('Người Thuê Mới');
   });
+
+  it('calculates Cluster 702 shared kitchen electric & water split via API', async () => {
+    const { app, landlordToken } = await setupBillingContext();
+
+    const okRes = await invokeExpressApp<{
+      split: { totalSharedVnd: number; roomSharesVnd: number[]; breakdownNote: string };
+    }>(app, {
+      method: 'POST',
+      url: '/api/v1/billing/cluster-702/calculate',
+      headers: { Authorization: `Bearer ${landlordToken}` },
+      body: {
+        prevKitchenElectricIndex: 100,
+        currKitchenElectricIndex: 140,
+        electricUnitPriceVnd: 3500,
+        prevSharedWaterIndex: 20,
+        currSharedWaterIndex: 26,
+        waterUnitPriceVnd: 20000,
+        activeRoomCount: 2,
+        singleOccupantMode: 'FULL',
+      },
+    });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.split.totalSharedVnd).toBe(260_000);
+    expect(okRes.body.split.roomSharesVnd).toEqual([130_000, 130_000]);
+
+    const errRes = await invokeExpressApp(app, {
+      method: 'POST',
+      url: '/api/v1/billing/cluster-702/calculate',
+      headers: { Authorization: `Bearer ${landlordToken}` },
+      body: {
+        prevKitchenElectricIndex: 140,
+        currKitchenElectricIndex: 120,
+        electricUnitPriceVnd: 3500,
+        prevSharedWaterIndex: 20,
+        currSharedWaterIndex: 26,
+        waterUnitPriceVnd: 20000,
+        activeRoomCount: 2,
+      },
+    });
+    expect(errRes.status).toBe(422);
+  });
 });

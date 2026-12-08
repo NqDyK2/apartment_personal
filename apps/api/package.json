@@ -22,9 +22,12 @@
     "express": "^4.21.2",
     "helmet": "^8.0.0",
     "multer": "^2.5.0",
+    "onnxruntime-node": "^1.31.1",
     "pg": "^8.13.3",
     "pino": "^9.6.0",
     "pino-http": "^10.4.0",
+    "ppu-paddle-ocr": "^6.9.0",
+    "sharp": "^0.35.6",
     "zod": "^3.24.2"
   },
   "devDependencies": {

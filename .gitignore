@@ -2,6 +2,7 @@
 .harness/state/
 .harness/logs/
 uploads/
+models/
 
 # Dependencies & build artifacts (future stack-agnostic defaults)
 node_modules/

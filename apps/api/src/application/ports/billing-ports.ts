@@ -2,12 +2,37 @@ import type {
   BillingDraftResponse,
   InvoiceDto,
   LandlordInvoiceItem,
+  MeterKind,
   OcrScanResult,
   PaymentStatus,
 } from '@motel/shared';
 
+export interface MeterOcrScanOptions {
+  meterType?: MeterKind;
+  previousIndex?: number | null;
+}
+
+export interface ElectricPanelScanInput {
+  filePath: string;
+  outputDir: string;
+  relMonth: string;
+  slotCount?: number;
+}
+
+export interface ElectricPanelRawSlot {
+  slotIndex: number;
+  croppedPhotoPath: string;
+  ocr: OcrScanResult;
+}
+
+export interface ElectricPanelRawScanResult {
+  detectedFloor: number | null;
+  slots: ElectricPanelRawSlot[];
+}
+
 export interface MeterOcrPort {
-  scanMeterImage(filePath: string): Promise<OcrScanResult>;
+  scanMeterImage(filePath: string, options?: MeterOcrScanOptions): Promise<OcrScanResult>;
+  scanElectricPanelImage?(input: ElectricPanelScanInput): Promise<ElectricPanelRawScanResult>;
 }
 
 export interface UpsertMonthlyInvoicePersistenceInput {

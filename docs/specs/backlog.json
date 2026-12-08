@@ -24,10 +24,10 @@
       "id": "FEAT-002",
       "slug": "meter-ocr-and-monthly-billing",
       "title": "Upload ảnh đồng hồ, Quét chỉ số PaddleOCR và Tính hóa đơn hàng tháng",
-      "status": "draft",
+      "status": "done",
       "priority": "P1",
       "specPath": "docs/specs/FEAT-002-meter-ocr-and-monthly-billing.md",
-      "notes": "Lưu ảnh Local/Docker Volume + PaddleOCR (PP-OCR ONNX trên Node.js) + Chủ trọ duyệt số & chốt hóa đơn tháng."
+      "notes": "Lưu ảnh Local/Docker Volume + PaddleOCR (PP-OCRv6/v5 ONNX trên Node.js) + Cụm 702 + Chủ trọ duyệt số & chốt hóa đơn tháng."
     },
     {
       "id": "FEAT-003",

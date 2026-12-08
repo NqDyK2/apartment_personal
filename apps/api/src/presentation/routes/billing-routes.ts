@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   BillingMonthSchema,
+  Cluster702SplitRequestSchema,
   IssueMonthlyInvoiceSchema,
+  MeterKindSchema,
   UpdateInvoicePaymentStatusSchema,
 } from '@motel/shared';
 import { Router } from 'express';
@@ -16,6 +18,8 @@ import type {
   ListMonthlyInvoicesUseCase,
   UpdateInvoicePaymentStatusUseCase,
 } from '../../application/use-cases/billing-use-cases';
+import type { ListRoomsUseCase } from '../../application/use-cases/room-tenancy-use-cases';
+import { calculateCluster702Split } from '../../domain/services/cluster-702-billing';
 import { getCurrentBillingMonth } from '../../domain/services/tenancy-turnover';
 import { requireRole, type AuthenticatedRequest } from '../middlewares/auth-middleware';
 
@@ -24,6 +28,7 @@ export interface BillingRouterDeps {
   issueMonthlyInvoice: IssueMonthlyInvoiceUseCase;
   listMonthlyInvoices: ListMonthlyInvoicesUseCase;
   updateInvoicePaymentStatus: UpdateInvoicePaymentStatusUseCase;
+  listRooms: ListRoomsUseCase;
   billingRepo: BillingRepositoryPort;
   meterOcr: MeterOcrPort;
 }
@@ -109,7 +114,17 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
         const relMonth = path.basename(path.dirname(req.file.path));
         const filename = path.basename(req.file.path);
         const photoPath = `${relMonth}/${filename}`;
-        const ocr = await deps.meterOcr.scanMeterImage(req.file.path);
+
+        const rawMeterType =
+          typeof req.query.meterType === 'string' ? req.query.meterType.toUpperCase() : undefined;
+        const parsedMeterType = MeterKindSchema.safeParse(rawMeterType);
+        const rawPrev = typeof req.query.previousIndex === 'string' ? Number(req.query.previousIndex) : NaN;
+        const previousIndex = Number.isInteger(rawPrev) && rawPrev >= 0 ? rawPrev : undefined;
+
+        const ocr = await deps.meterOcr.scanMeterImage(req.file.path, {
+          meterType: parsedMeterType.success ? parsedMeterType.data : 'ELECTRIC',
+          previousIndex,
+        });
 
         res.status(200).json({
           photoPath,
@@ -122,11 +137,83 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
     }
   );
 
+  router.post(
+    '/billing/upload-electric-panel',
+    requireRole('LANDLORD'),
+    upload.single('photo'),
+    async (req, res, next) => {
+      try {
+        if (!req.file) {
+          throw new ApplicationError('MISSING_PHOTO', 'Vui lòng chọn ảnh chụp 3 đồng hồ điện cần tải lên.', 400);
+        }
+        const outputDir = path.dirname(req.file.path);
+        const relMonth = path.basename(outputDir);
+        const filename = path.basename(req.file.path);
+        const panelPhotoPath = `${relMonth}/${filename}`;
+
+        if (!deps.meterOcr.scanElectricPanelImage) {
+          throw new ApplicationError('OCR_PANEL_UNSUPPORTED', 'Chức năng quét ảnh nhiều đồng hồ chưa được bật.', 501);
+        }
+
+        const rawScan = await deps.meterOcr.scanElectricPanelImage({
+          filePath: req.file.path,
+          outputDir,
+          relMonth,
+          slotCount: 3,
+        });
+
+        const requestedFloor = typeof req.query.floor === 'string' ? Number(req.query.floor) : NaN;
+        const targetFloor =
+          Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= 9
+            ? requestedFloor
+            : rawScan.detectedFloor;
+
+        const allRooms = await deps.listRooms.execute();
+        const floorRooms = targetFloor
+          ? allRooms
+              .filter((r) => r.floor === targetFloor)
+              .sort((a, b) => a.code.localeCompare(b.code, 'vi'))
+          : [];
+
+        const slots = rawScan.slots.map((slot, idx) => {
+          const matchedRoom = floorRooms[idx] ?? null;
+          return {
+            slotIndex: slot.slotIndex,
+            suggestedRoomId: matchedRoom?.id ?? null,
+            suggestedRoomCode: matchedRoom?.code ?? null,
+            croppedPhotoPath: slot.croppedPhotoPath,
+            croppedPhotoUrl: `/api/v1/uploads/meters/${slot.croppedPhotoPath}`,
+            ocr: slot.ocr,
+          };
+        });
+
+        res.status(200).json({
+          panelPhotoPath,
+          panelPhotoUrl: `/api/v1/uploads/meters/${panelPhotoPath}`,
+          detectedFloor: targetFloor ?? null,
+          slots,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.post('/billing/invoices', requireRole('LANDLORD'), async (req, res, next) => {
     try {
       const input = IssueMonthlyInvoiceSchema.parse(req.body);
       const invoice = await deps.issueMonthlyInvoice.execute(input);
       res.status(200).json({ invoice });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/billing/cluster-702/calculate', requireRole('LANDLORD'), (req, res, next) => {
+    try {
+      const input = Cluster702SplitRequestSchema.parse(req.body);
+      const split = calculateCluster702Split(input);
+      res.status(200).json({ split });
     } catch (err) {
       next(err);
     }
