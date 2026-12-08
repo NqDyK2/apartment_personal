@@ -221,8 +221,8 @@ export class PaddleOcrAdapter implements MeterOcrPort {
     const isManual = process.env.OCR_ENGINE === 'manual';
     const service = isManual ? null : await getOcrService('ELECTRIC');
 
-    // 1. Detect floor label (e.g. "T3") in top 28% header band
-    if (service) {
+    // 1. Detect floor label (e.g. "T3") in top 28% header band only when floor wasn't pre-selected
+    if (service && !input.skipFloorDetection) {
       try {
         const topBand = await sharp(rotated.data)
           .extract({ left: 0, top: 0, width: imgWidth, height: Math.max(1, Math.round(imgHeight * 0.28)) })

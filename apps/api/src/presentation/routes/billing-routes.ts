@@ -155,18 +155,19 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
           throw new ApplicationError('OCR_PANEL_UNSUPPORTED', 'Chức năng quét ảnh nhiều đồng hồ chưa được bật.', 501);
         }
 
+        const requestedFloor = typeof req.query.floor === 'string' ? Number(req.query.floor) : NaN;
+        const hasExplicitFloor =
+          Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= 9;
+
         const rawScan = await deps.meterOcr.scanElectricPanelImage({
           filePath: req.file.path,
           outputDir,
           relMonth,
           slotCount: 3,
+          skipFloorDetection: hasExplicitFloor,
         });
 
-        const requestedFloor = typeof req.query.floor === 'string' ? Number(req.query.floor) : NaN;
-        const targetFloor =
-          Number.isInteger(requestedFloor) && requestedFloor >= 1 && requestedFloor <= 9
-            ? requestedFloor
-            : rawScan.detectedFloor;
+        const targetFloor = hasExplicitFloor ? requestedFloor : rawScan.detectedFloor;
 
         const allRooms = await deps.listRooms.execute();
         const floorRooms = targetFloor

@@ -17,6 +17,8 @@ export interface ElectricPanelScanInput {
   outputDir: string;
   relMonth: string;
   slotCount?: number;
+  /** When the landlord already selected a floor in the UI, skip top-band floor OCR */
+  skipFloorDetection?: boolean;
 }
 
 export interface ElectricPanelRawSlot {

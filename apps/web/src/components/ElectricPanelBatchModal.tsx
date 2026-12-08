@@ -15,6 +15,7 @@ import { ElectricPanelSlotCard, type SlotDraftState } from './ElectricPanelSlotC
 interface ElectricPanelBatchModalProps {
   billingMonth: string;
   rooms: RoomDto[];
+  initialFloor?: number | null;
   onClose: () => void;
   onSaved: (savedCount: number) => void;
 }
@@ -22,12 +23,13 @@ interface ElectricPanelBatchModalProps {
 export function ElectricPanelBatchModal({
   billingMonth,
   rooms,
+  initialFloor = null,
   onClose,
   onSaved,
 }: ElectricPanelBatchModalProps) {
   const [uploading, setUploading] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
-  const [detectedFloor, setDetectedFloor] = useState<number | null>(null);
+  const [detectedFloor, setDetectedFloor] = useState<number | null>(initialFloor);
   const [panelPhotoPath, setPanelPhotoPath] = useState<string | null>(null);
   const [slots, setSlots] = useState<SlotDraftState[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -57,8 +59,8 @@ export function ElectricPanelBatchModal({
     setErrorMsg(null);
     setUploading(true);
     try {
-      const res = await uploadElectricPanelPhoto(file, billingMonth);
-      setDetectedFloor(res.detectedFloor);
+      const res = await uploadElectricPanelPhoto(file, billingMonth, initialFloor ?? undefined);
+      setDetectedFloor(res.detectedFloor ?? initialFloor);
       setPanelPhotoPath(res.panelPhotoPath);
 
       const enriched = await Promise.all(
@@ -189,10 +191,14 @@ export function ElectricPanelBatchModal({
               className="flex items-center gap-2 text-lg font-bold text-slate-900"
             >
               <Lightning size={20} weight="duotone" className="text-amber-600" aria-hidden="true" />
-              Quét nhanh 1 ảnh 3 đồng hồ điện — Kỳ {billingMonth}
+              {initialFloor
+                ? `Quét ảnh 3 đồng hồ điện Tầng ${initialFloor} — Kỳ ${billingMonth}`
+                : `Quét nhanh 1 ảnh 3 đồng hồ điện — Kỳ ${billingMonth}`}
             </h2>
             <p className="text-xs text-slate-500">
-              Tự động nhận diện tầng (VD: T3), cắt riêng từng đồng hồ và gán vào 3 phòng tương ứng.
+              {initialFloor
+                ? `Ảnh sẽ được cắt riêng 3 đồng hồ và gán thẳng vào các phòng Tầng ${initialFloor} (không cần OCR nhận diện tầng).`
+                : 'Tự động nhận diện tầng (VD: T3), cắt riêng từng đồng hồ và gán vào 3 phòng tương ứng.'}
             </p>
           </div>
           <button

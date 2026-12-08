@@ -6,7 +6,6 @@ import {
   CalendarBlank,
   ChartBar,
   CheckCircle,
-  Clock,
   Receipt,
   Scan,
   SignOut,
@@ -21,6 +20,7 @@ import {
   logoutSession,
   updateInvoicePaymentStatus,
 } from '@/lib/api-client';
+import { BillingRoomRow } from './BillingRoomRow';
 import { ElectricPanelBatchModal } from './ElectricPanelBatchModal';
 import { IssueInvoiceModal } from './IssueInvoiceModal';
 
@@ -33,7 +33,8 @@ export function LandlordBillingView() {
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [billingRoomId, setBillingRoomId] = useState<number | null>(null);
-  const [panelModalOpen, setPanelModalOpen] = useState(false);
+  const [selectedFloor, setSelectedFloor] = useState<number | 'ALL'>(1);
+  const [panelFloor, setPanelFloor] = useState<number | null | false>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -95,6 +96,36 @@ export function LandlordBillingView() {
     }
     return map;
   }, [invoices]);
+
+  const floorGroups = useMemo(() => {
+    const map = new Map<number, RoomDto[]>();
+    for (const room of occupiedRooms) {
+      const list = map.get(room.floor) ?? [];
+      list.push(room);
+      map.set(room.floor, list);
+    }
+    return [...map.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([floor, floorRooms]) => {
+        const sorted = [...floorRooms].sort((a, b) => a.code.localeCompare(b.code, 'vi'));
+        const paidCount = sorted.filter((r) => {
+          const inv = r.activeTenancy ? invoiceByTenancyId.get(r.activeTenancy.id) : undefined;
+          return inv?.paymentStatus === 'PAID';
+        }).length;
+        return { floor, rooms: sorted, paidCount };
+      });
+  }, [occupiedRooms, invoiceByTenancyId]);
+
+  const activeFloor = useMemo(() => {
+    if (selectedFloor === 'ALL') return 'ALL';
+    if (floorGroups.some((g) => g.floor === selectedFloor)) return selectedFloor;
+    return floorGroups[0]?.floor ?? 'ALL';
+  }, [selectedFloor, floorGroups]);
+
+  const visibleGroups = useMemo(
+    () => (activeFloor === 'ALL' ? floorGroups : floorGroups.filter((g) => g.floor === activeFloor)),
+    [floorGroups, activeFloor]
+  );
 
   const paidInvoices = invoices.filter((i) => i.paymentStatus === 'PAID');
   const totalExpected = invoices.reduce((sum, i) => sum + i.totalAmountVnd, 0);
@@ -162,23 +193,12 @@ export function LandlordBillingView() {
       )}
 
       {/* Month Filter & KPIs */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-slate-600">
-          Chốt từng phòng hoặc quét nhanh 1 ảnh chứa cả 3 đồng hồ điện của 1 tầng.
-        </p>
-        <button
-          type="button"
-          onClick={() => setPanelModalOpen(true)}
-          className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white shadow-xs hover:bg-amber-700"
-        >
-          <Scan size={16} weight="bold" aria-hidden="true" />
-          Quét ảnh 3 đồng hồ điện (1 tầng)
-        </button>
-      </div>
-
-      <div className="mb-6 grid gap-3 sm:grid-cols-4">
+      <div className="mb-5 grid gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-          <label htmlFor="billing-month" className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <label
+            htmlFor="billing-month"
+            className="flex items-center gap-1.5 text-xs font-medium text-slate-500"
+          >
             <CalendarBlank size={14} aria-hidden="true" /> Kỳ hóa đơn
           </label>
           <input
@@ -209,7 +229,7 @@ export function LandlordBillingView() {
         </div>
       </div>
 
-      {/* Occupied Rooms Billing List */}
+      {/* Floor Selector Pills */}
       {occupiedRooms.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
           Chưa có phòng nào đang có khách thuê. Hãy thêm khách thuê ở trang{' '}
@@ -219,107 +239,92 @@ export function LandlordBillingView() {
           .
         </div>
       ) : (
-        <div className="space-y-3">
-          {occupiedRooms.map((room) => {
-            const inv = room.activeTenancy
-              ? invoiceByTenancyId.get(room.activeTenancy.id)
-              : undefined;
-            const isPaid = inv?.paymentStatus === 'PAID';
-            return (
-              <article
-                key={room.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
-              >
-                <div className="min-w-[220px] flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs font-bold text-slate-900">
-                      {room.code}
+        <>
+          <div className="mb-5 flex items-center gap-2 overflow-x-auto pb-1">
+            {floorGroups.map((g) => {
+              const isSelected = activeFloor === g.floor;
+              const allPaid = g.paidCount === g.rooms.length && g.rooms.length > 0;
+              return (
+                <button
+                  key={g.floor}
+                  type="button"
+                  onClick={() => setSelectedFloor(g.floor)}
+                  className={`inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'border-teal-700 bg-teal-700 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span>Tầng {g.floor}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 font-mono text-[11px] ${
+                      isSelected
+                        ? 'bg-white/20 text-white'
+                        : allPaid
+                          ? 'bg-teal-50 text-teal-800'
+                          : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {g.paidCount}/{g.rooms.length}
+                  </span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setSelectedFloor('ALL')}
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors ${
+                activeFloor === 'ALL'
+                  ? 'border-slate-800 bg-slate-800 text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              Tất cả ({occupiedRooms.length})
+            </button>
+          </div>
+
+          <div className="space-y-6">
+            {visibleGroups.map((group) => (
+              <section key={group.floor} className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50 px-4 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900">Tầng {group.floor}</h2>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-xs font-medium text-slate-600">
+                      {group.rooms.length} phòng · Đã thu {group.paidCount}/{group.rooms.length}
                     </span>
-                    <span className="text-sm font-bold text-slate-900">
-                      {room.activeTenancy?.tenantName}
-                    </span>
-                    {inv ? (
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          isPaid
-                            ? 'bg-teal-50 text-teal-800'
-                            : 'bg-rose-50 text-rose-800'
-                        }`}
-                      >
-                        {isPaid ? (
-                          <>
-                            <CheckCircle size={14} weight="fill" aria-hidden="true" />
-                            Đã đóng tiền
-                          </>
-                        ) : (
-                          <>
-                            <Clock size={14} weight="fill" aria-hidden="true" />
-                            Chưa đóng tiền
-                          </>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
-                        Chưa chốt điện nước
-                      </span>
-                    )}
                   </div>
 
-                  {inv ? (
-                    <p className="mt-1.5 text-xs text-slate-600">
-                      Phòng {formatVnd(inv.roomRentVnd)} + DV {formatVnd(inv.commonServiceFeeVnd)}
-                      {inv.extraFeeVnd > 0 ? ` + Phụ thu ${formatVnd(inv.extraFeeVnd)}` : ''} + Điện{' '}
-                      {inv.electricUsage} kWh ({formatVnd(inv.electricFeeVnd)}) + Nước {inv.waterUsage} m³ (
-                      {formatVnd(inv.waterFeeVnd)})
-                    </p>
-                  ) : (
-                    <p className="mt-1.5 text-xs text-slate-500">
-                      Bấm &ldquo;Chốt hóa đơn&rdquo; để nhập/upload ảnh điện nước cho kỳ {billingMonth}.
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  {inv && (
-                    <div className="text-right">
-                      <span className="block text-[11px] text-slate-500">Tổng kỳ {billingMonth}</span>
-                      <span className="font-mono text-lg font-bold text-slate-900 tabular-nums">
-                        {formatVnd(inv.totalAmountVnd)}
-                      </span>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => setBillingRoomId(room.id)}
-                    className="h-10 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    {inv ? 'Sửa / Xem chốt số' : 'Chốt hóa đơn'}
-                  </button>
-
-                  {inv && (
+                  {group.rooms.length >= 2 && (
                     <button
                       type="button"
-                      disabled={togglingId === inv.id}
-                      onClick={() => void handleTogglePaid(inv)}
-                      className={`h-10 rounded-xl px-3.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                        isPaid
-                          ? 'border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100'
-                          : 'bg-teal-700 text-white hover:bg-teal-800'
-                      }`}
+                      onClick={() => setPanelFloor(group.floor)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-700"
                     >
-                      {togglingId === inv.id
-                        ? 'Đang cập nhật...'
-                        : isPaid
-                          ? 'Hoàn chưa đóng'
-                          : 'Đánh dấu đã đóng tiền'}
+                      <Scan size={15} weight="bold" aria-hidden="true" />
+                      Quét ảnh 3 đồng hồ Tầng {group.floor}
                     </button>
                   )}
                 </div>
-              </article>
-            );
-          })}
-        </div>
+
+                <div className="space-y-2.5">
+                  {group.rooms.map((room) => (
+                    <BillingRoomRow
+                      key={room.id}
+                      room={room}
+                      invoice={
+                        room.activeTenancy ? invoiceByTenancyId.get(room.activeTenancy.id) : undefined
+                      }
+                      billingMonth={billingMonth}
+                      togglingId={togglingId}
+                      onOpenBilling={setBillingRoomId}
+                      onTogglePaid={(inv) => void handleTogglePaid(inv)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        </>
       )}
 
       {billingRoomId !== null && (
@@ -335,13 +340,14 @@ export function LandlordBillingView() {
         />
       )}
 
-      {panelModalOpen && (
+      {panelFloor !== false && (
         <ElectricPanelBatchModal
           billingMonth={billingMonth}
           rooms={rooms}
-          onClose={() => setPanelModalOpen(false)}
+          initialFloor={panelFloor}
+          onClose={() => setPanelFloor(false)}
           onSaved={(count) => {
-            setPanelModalOpen(false);
+            setPanelFloor(false);
             showToast(`Đã chốt chỉ số điện cho ${count} phòng kỳ ${billingMonth} từ ảnh bảng điện.`);
             void loadData();
           }}
