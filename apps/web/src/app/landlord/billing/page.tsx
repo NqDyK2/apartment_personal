@@ -1,9 +1,16 @@
 import { LandlordBillingView } from '@/components/LandlordBillingView';
+import { loadLandlordPortalData } from '@/lib/landlord-server-data';
 
-export default function LandlordBillingPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function LandlordBillingPage() {
+  const initialData = await loadLandlordPortalData();
+
   return (
-    <main className="min-h-screen bg-slate-50">
-      <LandlordBillingView />
-    </main>
+    <LandlordBillingView
+      initialRooms={initialData?.rooms ?? null}
+      initialInvoices={initialData?.invoices ?? null}
+      initialMonth={initialData?.billingMonth ?? null}
+    />
   );
 }

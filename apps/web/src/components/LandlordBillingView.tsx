@@ -1,41 +1,45 @@
 'use client';
 
 import { formatVnd, type LandlordInvoiceItem, type RoomDto } from '@motel/shared';
-import {
-  Buildings,
-  CalendarBlank,
-  ChartBar,
-  CheckCircle,
-  Receipt,
-  Scan,
-  SignOut,
-} from '@phosphor-icons/react';
+import { CalendarBlank, CheckCircle, Drop, Scan } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   fetchCurrentSession,
   fetchLandlordRooms,
   fetchMonthlyInvoices,
-  logoutSession,
   updateInvoicePaymentStatus,
 } from '@/lib/api-client';
 import { BillingRoomRow } from './BillingRoomRow';
 import { ElectricPanelBatchModal } from './ElectricPanelBatchModal';
 import { IssueInvoiceModal } from './IssueInvoiceModal';
+import { WaterFloorBatchModal } from './WaterFloorBatchModal';
 
-export function LandlordBillingView() {
+interface LandlordBillingViewProps {
+  initialRooms?: RoomDto[] | null;
+  initialInvoices?: LandlordInvoiceItem[] | null;
+  initialMonth?: string | null;
+}
+
+export function LandlordBillingView({
+  initialRooms = null,
+  initialInvoices = null,
+  initialMonth = null,
+}: LandlordBillingViewProps) {
   const router = useRouter();
-  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [rooms, setRooms] = useState<RoomDto[]>([]);
-  const [invoices, setInvoices] = useState<LandlordInvoiceItem[]>([]);
-  const [displayName, setDisplayName] = useState('Chủ trọ');
-  const [loading, setLoading] = useState(true);
+  const defaultMonth = initialMonth ?? new Date().toISOString().slice(0, 7);
+  const [billingMonth, setBillingMonth] = useState(defaultMonth);
+  const [rooms, setRooms] = useState<RoomDto[]>(initialRooms ?? []);
+  const [invoices, setInvoices] = useState<LandlordInvoiceItem[]>(initialInvoices ?? []);
+  const [loading, setLoading] = useState(initialRooms === null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [billingRoomId, setBillingRoomId] = useState<number | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number | 'ALL'>(1);
   const [panelFloor, setPanelFloor] = useState<number | null | false>(false);
+  const [waterFloor, setWaterFloor] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const skipFirstFetchRef = useRef(initialRooms !== null);
 
   const loadData = useCallback(async () => {
     try {
@@ -44,7 +48,6 @@ export function LandlordBillingView() {
         router.replace('/landlord/login');
         return;
       }
-      setDisplayName(session.displayName);
       const [roomList, invRes] = await Promise.all([
         fetchLandlordRooms(),
         fetchMonthlyInvoices(billingMonth),
@@ -57,6 +60,10 @@ export function LandlordBillingView() {
   }, [router, billingMonth]);
 
   useEffect(() => {
+    if (skipFirstFetchRef.current) {
+      skipFirstFetchRef.current = false;
+      return;
+    }
     void loadData();
   }, [loadData]);
 
@@ -79,12 +86,6 @@ export function LandlordBillingView() {
     } finally {
       setTogglingId(null);
     }
-  }
-
-  async function handleLogout() {
-    await logoutSession();
-    router.push('/landlord/login');
-    router.refresh();
   }
 
   const occupiedRooms = useMemo(() => rooms.filter((r) => r.status === 'OCCUPIED'), [rooms]);
@@ -133,55 +134,14 @@ export function LandlordBillingView() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-slate-600">
+      <div className="py-12 text-center text-sm text-slate-600">
         Đang tải danh sách hóa đơn tháng {billingMonth}...
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-white">
-            <Receipt size={22} weight="duotone" aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">Chốt Hóa đơn &amp; Thu tiền</h1>
-            <p className="text-xs text-slate-500">Quản trị viên: {displayName}</p>
-          </div>
-        </div>
-
-        <nav aria-label="Menu chủ trọ" className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/landlord/rooms"
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <Buildings size={18} aria-hidden="true" />
-            Sơ đồ Phòng
-          </Link>
-          <span className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-teal-50 px-3.5 text-sm font-semibold text-teal-800">
-            <Scan size={18} weight="duotone" aria-hidden="true" />
-            Chốt Hóa đơn &amp; Thu tiền
-          </span>
-          <span
-            title="Sẽ mở ở FEAT-004"
-            className="inline-flex h-10 cursor-not-allowed items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-400"
-          >
-            <ChartBar size={18} aria-hidden="true" />
-            Thống kê (FEAT-004)
-          </span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <SignOut size={18} aria-hidden="true" />
-            <span>Đăng xuất</span>
-          </button>
-        </nav>
-      </header>
-
+    <div>
       {toast && (
         <div
           role="status"
@@ -294,16 +254,26 @@ export function LandlordBillingView() {
                     </span>
                   </div>
 
-                  {group.rooms.length >= 2 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {group.rooms.length >= 2 && (
+                      <button
+                        type="button"
+                        onClick={() => setPanelFloor(group.floor)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white shadow-xs hover:bg-amber-700"
+                      >
+                        <Scan size={15} weight="bold" aria-hidden="true" />
+                        Quét 3 đồng hồ điện T{group.floor}
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => setPanelFloor(group.floor)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-amber-600 px-3.5 text-xs font-semibold text-white shadow-xs hover:bg-amber-700"
+                      onClick={() => setWaterFloor(group.floor)}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sky-700 px-3 text-xs font-semibold text-white shadow-xs hover:bg-sky-800"
                     >
-                      <Scan size={15} weight="bold" aria-hidden="true" />
-                      Quét ảnh 3 đồng hồ Tầng {group.floor}
+                      <Drop size={15} weight="duotone" aria-hidden="true" />
+                      Chốt nước T{group.floor}
                     </button>
-                  )}
+                  </div>
                 </div>
 
                 <div className="space-y-2.5">
@@ -349,6 +319,20 @@ export function LandlordBillingView() {
           onSaved={(count) => {
             setPanelFloor(false);
             showToast(`Đã chốt chỉ số điện cho ${count} phòng kỳ ${billingMonth} từ ảnh bảng điện.`);
+            void loadData();
+          }}
+        />
+      )}
+
+      {waterFloor !== null && (
+        <WaterFloorBatchModal
+          floor={waterFloor}
+          billingMonth={billingMonth}
+          floorRooms={rooms.filter((r) => r.floor === waterFloor)}
+          onClose={() => setWaterFloor(null)}
+          onSaved={(count) => {
+            setWaterFloor(null);
+            showToast(`Đã chốt chỉ số nước cho ${count} phòng Tầng ${waterFloor} kỳ ${billingMonth}.`);
             void loadData();
           }}
         />

@@ -15,24 +15,34 @@ import {
   fetchCurrentSession,
   fetchLandlordRooms,
   fetchMonthlyInvoices,
-  logoutSession,
   seedPresetRooms,
   updateInvoicePaymentStatus,
 } from '@/lib/api-client';
 import { AssignTenantModal } from './AssignTenantModal';
 import { BulkPriceModal } from './BulkPriceModal';
 import { CoTenantsModal } from './CoTenantsModal';
-import { LandlordHeader } from './LandlordHeader';
 import { RoomCard } from './RoomCard';
 import { RoomFormModal } from './RoomFormModal';
 
-export function LandlordRoomsDashboard() {
+interface LandlordRoomsDashboardProps {
+  initialRooms?: RoomDto[] | null;
+  initialInvoices?: LandlordInvoiceItem[] | null;
+  initialMonth?: string | null;
+}
+
+export function LandlordRoomsDashboard({
+  initialRooms = null,
+  initialInvoices = null,
+  initialMonth = null,
+}: LandlordRoomsDashboardProps) {
   const router = useRouter();
-  const currentMonth = useMemo(() => new Date().toISOString().slice(0, 7), []);
-  const [rooms, setRooms] = useState<RoomDto[]>([]);
-  const [monthInvoices, setMonthInvoices] = useState<LandlordInvoiceItem[]>([]);
-  const [displayName, setDisplayName] = useState('Chủ trọ');
-  const [loading, setLoading] = useState(true);
+  const currentMonth = useMemo(
+    () => initialMonth ?? new Date().toISOString().slice(0, 7),
+    [initialMonth]
+  );
+  const [rooms, setRooms] = useState<RoomDto[]>(initialRooms ?? []);
+  const [monthInvoices, setMonthInvoices] = useState<LandlordInvoiceItem[]>(initialInvoices ?? []);
+  const [loading, setLoading] = useState(initialRooms === null);
   const [seeding, setSeeding] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [selectedFloor, setSelectedFloor] = useState<number | 'ALL'>('ALL');
@@ -50,7 +60,6 @@ export function LandlordRoomsDashboard() {
         router.replace('/landlord/login');
         return;
       }
-      setDisplayName(session.displayName);
       const [list, invRes] = await Promise.all([
         fetchLandlordRooms(),
         fetchMonthlyInvoices(currentMonth),
@@ -63,14 +72,9 @@ export function LandlordRoomsDashboard() {
   }, [router, currentMonth]);
 
   useEffect(() => {
+    if (initialRooms !== null) return;
     void loadData();
-  }, [loadData]);
-
-  async function handleLogout() {
-    await logoutSession();
-    router.push('/landlord/login');
-    router.refresh();
-  }
+  }, [initialRooms, loadData]);
 
   function showToast(msg: string) {
     setToast(msg);
@@ -147,16 +151,14 @@ export function LandlordRoomsDashboard() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 text-center text-sm text-slate-600">
+      <div className="py-12 text-center text-sm text-slate-600">
         Đang tải sơ đồ tòa nhà 7 tầng...
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-      <LandlordHeader activeTab="rooms" displayName={displayName} onLogout={handleLogout} />
-
+    <div>
       {toast && (
         <div
           role="status"

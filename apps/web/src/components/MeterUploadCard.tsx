@@ -139,22 +139,29 @@ export function MeterUploadCard({
       )}
 
       {photoPath && (
-        <div className="mb-3 flex items-start gap-2">
+        <div className="mb-3 flex items-end gap-3">
           <button
             type="button"
             onClick={() => setZoomOpen(true)}
-            className="group relative overflow-hidden rounded-lg border border-slate-200 bg-white"
+            className="group relative shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white"
             title="Bấm để phóng to đối chiếu ảnh đồng hồ"
           >
             <img
               src={getMeterPhotoUrl(photoPath)}
               alt={`Ảnh ${title}`}
-              className="max-h-36 object-contain"
+              className="max-h-36 w-auto max-w-[160px] object-contain"
             />
-            <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white opacity-90 group-hover:opacity-100">
-              <MagnifyingGlassPlus size={13} aria-hidden="true" />
-              Phóng to
+            <span className="absolute right-1.5 bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-xs transition-transform group-hover:scale-105">
+              <MagnifyingGlassPlus size={15} aria-hidden="true" />
             </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setZoomOpen(true)}
+            className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <MagnifyingGlassPlus size={14} aria-hidden="true" />
+            Phóng to ảnh
           </button>
         </div>
       )}

@@ -1,9 +1,16 @@
 import { LandlordRoomsDashboard } from '@/components/LandlordRoomsDashboard';
+import { loadLandlordPortalData } from '@/lib/landlord-server-data';
 
-export default function LandlordRoomsPage() {
+export const dynamic = 'force-dynamic';
+
+export default async function LandlordRoomsPage() {
+  const initialData = await loadLandlordPortalData();
+
   return (
-    <main className="min-h-screen bg-slate-50">
-      <LandlordRoomsDashboard />
-    </main>
+    <LandlordRoomsDashboard
+      initialRooms={initialData?.rooms ?? null}
+      initialInvoices={initialData?.invoices ?? null}
+      initialMonth={initialData?.billingMonth ?? null}
+    />
   );
 }
