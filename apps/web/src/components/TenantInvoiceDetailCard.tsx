@@ -188,6 +188,8 @@ export function TenantInvoiceDetailCard({
                 <img
                   src={getMeterPhotoUrl(invoice.electricPhotoPath)}
                   alt={`Ảnh đồng hồ điện kỳ ${invoice.billingMonth}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-36 w-full object-cover"
                 />
                 <span className="block px-3 py-1.5 text-xs font-medium text-slate-700">
@@ -204,6 +206,8 @@ export function TenantInvoiceDetailCard({
                 <img
                   src={getMeterPhotoUrl(invoice.waterPhotoPath)}
                   alt={`Ảnh đồng hồ nước kỳ ${invoice.billingMonth}`}
+                  loading="lazy"
+                  decoding="async"
                   className="h-36 w-full object-cover"
                 />
                 <span className="block px-3 py-1.5 text-xs font-medium text-slate-700">

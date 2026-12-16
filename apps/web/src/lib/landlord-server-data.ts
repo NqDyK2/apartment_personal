@@ -1,4 +1,9 @@
-import type { AuthSession, LandlordInvoiceItem, RoomDto } from '@motel/shared';
+import type {
+  AnnualRevenueAnalyticsResponse,
+  AuthSession,
+  LandlordInvoiceItem,
+  RoomDto,
+} from '@motel/shared';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getApiBaseUrl } from './api-client';
@@ -84,6 +89,36 @@ export async function loadLandlordPortalData(
       rooms: roomsData.rooms,
       invoices: invData.invoices,
     };
+  } catch {
+    return null;
+  }
+}
+
+export async function loadLandlordAnalyticsServer(
+  year = new Date().getFullYear()
+): Promise<AnnualRevenueAnalyticsResponse | null> {
+  const cookieStore = await cookies();
+  const sessionCookie = cookieStore.get('motel_session');
+  if (!sessionCookie) {
+    redirect('/landlord/login');
+  }
+
+  try {
+    const res = await fetch(
+      `${getApiBaseUrl()}/api/v1/analytics/revenue?year=${encodeURIComponent(String(year))}`,
+      {
+        cache: 'no-store',
+        headers: { cookie: `motel_session=${sessionCookie.value}` },
+        signal: AbortSignal.timeout(4000),
+      }
+    );
+
+    if (res.status === 401 || res.status === 403) {
+      redirect('/landlord/login');
+    }
+    if (!res.ok) return null;
+
+    return (await res.json()) as AnnualRevenueAnalyticsResponse;
   } catch {
     return null;
   }

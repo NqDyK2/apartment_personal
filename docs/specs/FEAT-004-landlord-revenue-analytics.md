@@ -1,39 +1,52 @@
 # FEAT-004: Thống kê tổng tiền phòng tất cả các phòng theo Tháng và Năm
 
 - **ID**: `FEAT-004`
-- **Status**: `draft`
+- **Status**: `done`
 - **Created**: 2026-12-04
-- **Related Plan**: [PLAN-001-mvp-roadmap.md](../plans/PLAN-001-mvp-roadmap.md)
+- **Updated**: 2026-12-15
+- **Related Plan**: [PLAN-003-feat-004-revenue-analytics.md](../plans/PLAN-003-feat-004-revenue-analytics.md)
 
 ## 1. Business Goal (Mục tiêu nghiệp vụ)
-Giúp Chủ trọ nắm bắt chính xác bức tranh tài chính của toàn bộ khu trọ:
-- Xem tổng tiền phòng (gồm tiền thuê phòng + tiền điện + tiền nước) của **tất cả các phòng** gom nhóm theo từng **Tháng** trong năm và tổng kết theo **Năm**.
-- Đảm bảo số liệu thống kê luôn đầy đủ, chính xác ngay cả khi các phòng đã nhiều lần đổi người thuê mới (nhờ cơ chế lưu trữ lịch sử `Tenancy` `ENDED`).
+Giúp Chủ trọ nắm bắt nhanh, chính xác bức tranh tài chính của toàn bộ khu trọ 7 tầng (19 phòng):
+- Xem **tổng doanh thu theo Năm (`YYYY`)** và **từng Tháng (`01..12`)** trên **tất cả các phòng**, bóc tách rõ từng khoản: Tiền phòng, Dịch vụ chung, Phụ thu, Tiền điện, Tiền nước, cùng đối chiếu **Đã thực thu (`PAID`)** vs **Còn chưa thu (`UNPAID`)**.
+- Bấm vào bất kỳ tháng nào (trên biểu đồ 12 tháng hoặc bảng tổng hợp) để xem **chi tiết từng phòng trong tháng đó** (hiển thị rõ khách thuê, trạng thái đợt thuê `ACTIVE` / `ENDED`, trạng thái thanh toán).
+- Đảm bảo số liệu lịch sử toàn vẹn 100% ngay cả khi phòng đã nhiều lần đổi người thuê mới.
 
-## 2. Scope & Non-Goals (Phạm vi)
+## 2. Baseline Đã Sẵn Sàng
+- Bảng `invoices`, `tenancies` (`ACTIVE` & `ENDED`) và `rooms` đã có đầy đủ các cột số nguyên `bigint` (`room_rent_vnd`, `common_service_fee_vnd`, `extra_fee_vnd`, `electric_fee_vnd`, `water_fee_vnd`, `total_amount_vnd`, `payment_status`) — **không cần migration DB mới**.
+- Thanh điều hướng cố định [LandlordShell.tsx](../../apps/web/src/components/LandlordShell.tsx) đã chuẩn bị sẵn nhánh `/landlord/analytics` và [LandlordHeader.tsx](../../apps/web/src/components/LandlordHeader.tsx) đã chừa sẵn tab `Thống kê`.
+- CSDL local `motel_db` đã có sẵn dữ liệu mẫu trải dài `2025-10` đến `2026-12` cho 19 phòng.
+
+## 3. Scope & Non-Goals (Phạm vi)
 - **In Scope**:
-  - API & Màn hình Báo cáo Thống kê Doanh thu dành riêng cho Chủ trọ (`LANDLORD`).
-  - Bộ lọc chọn Năm (`YYYY`, mặc định năm hiện tại) hiển thị:
-    1. **Tổng doanh thu cả năm** của toàn khu trọ (bóc tách rõ: Tổng tiền phòng cơ bản + Tổng tiền điện + Tổng tiền nước = Tổng cộng `VND`).
-    2. **Bảng thống kê theo 12 Tháng** trong năm (tháng nào có bao nhiêu phòng phát sinh hóa đơn, tổng tiền từng tháng).
-    3. **Chi tiết từng Phòng trong một Tháng được chọn** (xem phòng nào thu bao nhiêu, của đợt thuê/khách nào trong tháng đó).
-- **Out of Scope (Chưa làm ở phiên bản này)**:
-  - Quản lý sổ chi phí sửa chữa/điện nước tổng nộp cho nhà nước để tính lợi nhuận ròng (có thể mở rộng ở giai đoạn 2).
+  - Pure Domain Aggregator (`aggregateAnnualRevenue`) tính tổng hợp Năm & 12 Tháng bằng **số nguyên VND tuyệt đối**.
+  - API bảo mật riêng cho `LANDLORD`:
+    - `GET /api/v1/analytics/revenue?year=YYYY` — Trả về danh sách các năm có dữ liệu (`availableYears`), tổng hợp cả năm (Expected / Collected / Uncollected + bóc tách 5 khoản phí), mảng đủ 12 tháng (`01..12`), và chi tiết các hóa đơn theo từng tháng/phòng.
+  - Trang `/landlord/analytics` (SSR tải sẵn dữ liệu, không nháy trang):
+    1. Bộ chọn Năm (`SelectDropdown`, mặc định năm hiện tại) + 4 thẻ KPI tổng năm (**Tổng doanh thu phát sinh**, **Đã thực thu**, **Còn chưa thu**, **Số hóa đơn / Tỷ lệ thu**).
+    2. **Biểu đồ cột tương tác 12 tháng** (cột chồng / phân biệt Đã thu vs Chưa thu; bấm vào cột tháng nào sẽ mở chi tiết tháng đó ngay bên dưới).
+    3. **Bảng tổng hợp 12 tháng** (bóc tách Tiền phòng, Dịch vụ + Phụ thu, Điện, Nước, Tổng cộng, Đã thu / Chưa thu).
+    4. **Chi tiết từng phòng trong tháng đang chọn** (có lọc theo Tầng hoặc trạng thái thanh toán, gắn nhãn rõ `Khách cũ đã chuyển đi` nếu đợt thuê là `ENDED`).
+- **Out of Scope**:
+  - Sổ chi phí sửa chữa / tiền điện nước tổng nộp EVN để tính lợi nhuận ròng (để giai đoạn sau nếu cần).
+  - Xuất file Excel/PDF (có thể bổ sung nhanh sau nếu Chủ trọ yêu cầu).
 
-## 3. Domain Rules & Invariants (Quy tắc nghiệp vụ bất biến)
-- **Rule 1 — Toàn vẹn dữ liệu lịch sử (`Historical Completeness`)**: Phép cộng thống kê doanh thu tính trên tất cả các `Invoice` hợp lệ (`status != VOIDED`) của cả `Tenancy` đang `ACTIVE` lẫn `Tenancy` đã `ENDED`.
-- **Rule 2 — Trường hợp 1 phòng đổi người ngay trong cùng 1 tháng**: Nếu trong cùng tháng `2026-12`, người cũ trả phòng đầu tháng (có hóa đơn tất toán) và người mới dọn vào giữa tháng (có hóa đơn `INITIAL_MOVE_IN`), thống kê tháng `2026-12` của phòng đó cộng chính xác cả hai hóa đơn thực tế phát sinh và hiển thị rõ từng đợt thuê.
-- **Rule 3 — Toán học số nguyên `VND`**: Toàn bộ phép `SUM` trong SQL và tổng hợp tầng `domain` trả về kiểu số nguyên chính xác (`number` an toàn từ `bigint`), không sai lệch 1 đồng.
+## 4. Domain Rules & Invariants (Quy tắc nghiệp vụ bất biến)
+- **Rule 1 — Toàn vẹn dữ liệu lịch sử (`Historical Completeness`)**: Tổng hợp doanh thu tính trên tất cả các hóa đơn phát sinh của **cả đợt thuê `ACTIVE` lẫn `ENDED`**.
+- **Rule 2 — Đổi người trong cùng 1 tháng**: Nếu trong cùng 1 tháng phòng có cả hóa đơn của người cũ (`ENDED`) và hóa đơn của người mới (`ACTIVE`), tổng tháng cộng đủ cả hai hóa đơn và hiển thị rõ tên từng khách thuê + trạng thái đợt thuê.
+- **Rule 3 — Số nguyên `VND` tuyệt đối**: Mọi phép cộng dồn dùng `addVnd` / `assertIntegerVnd`, không dùng số thực trôi dấu phẩy; tháng/năm không có dữ liệu trả về `0` (không `null`, không chia cho `0`).
+- **Rule 4 — Phân quyền tuyệt đối**: Chỉ tài khoản `LANDLORD` mới được truy cập `/api/v1/analytics/revenue` và `/landlord/analytics`; `TENANT` hoặc chưa đăng nhập bị chặn `401`/`403`.
 
-## 4. Acceptance Criteria & Edge Cases (Tiêu chí nghiệm thu & Ca biên)
+## 5. Acceptance Criteria & Edge Cases (Tiêu chí nghiệm thu & Ca biên)
 | ID | Scenario (Tình huống) | Given | When | Then (Expected Result) |
 | :--- | :--- | :--- | :--- | :--- |
-| AC-1 | Thống kê theo Tháng của tất cả các phòng | Tháng `2026-12` có `P.101` (`3.275.000đ`) và `P.102` (`2.850.000đ`) | Chủ trọ xem thống kê tháng `2026-12` | Tổng doanh thu tháng hiển thị đúng `6.125.000 ₫` kèm bảng chi tiết từng phòng. |
-| AC-2 | Thống kê theo Năm giữ nguyên doanh thu của người thuê cũ đã chuyển đi | `P.101` có khách A ở từ tháng `01..06` (mỗi tháng `3.000.000đ`), tháng `07` đổi sang khách B (reset hóa đơn phòng cho khách B, khách B ở từ `07..12` mỗi tháng `3.200.000đ`) | Chủ trọ xem thống kê cả năm | Doanh thu năm của `P.101` tính đủ 12 tháng = `6 × 3.000.000 + 6 × 3.200.000 = 37.200.000 ₫` (không bị mất `18.000.000 ₫` của 6 tháng đầu). |
-| AC-3 | Năm/Tháng chưa có hóa đơn nào | Chủ trọ chọn năm `2025` chưa có dữ liệu | Gọi API thống kê | Trả về tổng `0 ₫` và danh sách 12 tháng giá trị `0 ₫` (không trả `null` hay lỗi chia cho 0). |
-| AC-4 | Phân quyền bảo mật | Người thuê (`TENANT`) cố truy cập API thống kê doanh thu | Gọi `GET /api/v1/analytics/revenue` | Bị từ chối ngay với mã `401`/`403` (chỉ `LANDLORD` được xem). |
+| AC-1 | Thống kê tổng doanh thu Tháng & đối chiếu Đã thu / Chưa thu | Tháng `2026-12` có `P301` (`3.500.000đ`, `PAID`) và `P302` (`2.800.000đ`, `UNPAID`) | Chủ trọ gọi API thống kê năm `2026` | Tháng `2026-12` trả tổng phát sinh `6.300.000 ₫`, đã thu `3.500.000 ₫`, chưa thu `2.800.000 ₫`, kèm chi tiết từng phòng. |
+| AC-2 | Giữ nguyên doanh thu của người thuê cũ đã chuyển đi (`ENDED`) | `P101` có khách A (`ENDED`, 6 tháng × `3.000.000đ`) và khách B (`ACTIVE`, 6 tháng × `3.200.000đ`) trong cùng năm | Chủ trọ xem thống kê năm đó | Tổng năm của `P101` = `37.200.000 ₫` (không bị mất `18.000.000 ₫` của khách A). |
+| AC-3 | Năm chưa có hóa đơn nào | Chủ trọ chọn năm `2024` chưa có dữ liệu | Gọi API `GET /api/v1/analytics/revenue?year=2024` | Trả về `totalExpectedVnd: 0`, `collectionRatePct: 0` và đúng 12 tháng (`01..12`) giá trị `0`. |
+| AC-4 | Phân quyền bảo mật | Người thuê (`TENANT`) gọi API thống kê | Gọi `GET /api/v1/analytics/revenue?year=2026` | Bị từ chối ngay với mã `403 FORBIDDEN`. |
 
-## 5. Verification Strategy (Chiến lược kiểm chứng cho Agent)
-- [ ] Unit/Integration tests kiểm chứng kịch bản đổi người thuê giữa năm vẫn giữ nguyên tổng thống kê năm (`AC-2`).
-- [ ] Kiểm tra hiển thị biểu đồ/bảng thống kê Tháng & Năm trên giao diện Chủ trọ.
-- [ ] `node scripts/harness.mjs verify` passes cleanly.
+## 6. Verification Strategy (Chiến lược kiểm chứng)
+- [x] Unit tests tầng `domain` cho `aggregateAnnualRevenue` (đủ 12 tháng, đổi người giữa năm, năm trống, số nguyên VND).
+- [x] Integration tests qua zero-socket `test-http.ts` kiểm chứng `AC-1`..`AC-4` (bao gồm kịch bản đổi người thuê & phân quyền `403` cho `TENANT`).
+- [x] Kiểm tra hiển thị SSR `/landlord/analytics`, biểu đồ 12 tháng, lọc tháng/phòng, và chuyển tab không nháy.
+- [x] `node scripts/harness.mjs verify` pass 100%.

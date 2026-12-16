@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
+import type { AnalyticsRepositoryPort } from '../application/ports/analytics-ports';
 import type {
   LandlordRepositoryPort,
   PasswordHasherPort,
@@ -10,6 +11,7 @@ import type {
 import type { BillingRepositoryPort, MeterOcrPort } from '../application/ports/billing-ports';
 import type { DatabaseHealthPort } from '../application/ports/database-health-port';
 import type { RoomRepositoryPort } from '../application/ports/room-tenancy-ports';
+import { GetAnnualRevenueAnalyticsUseCase } from '../application/use-cases/analytics-use-cases';
 import { LoginLandlordUseCase, LoginTenantUseCase } from '../application/use-cases/auth-use-cases';
 import {
   GetBillingDraftUseCase,
@@ -31,6 +33,7 @@ import {
 } from '../application/use-cases/room-tenancy-use-cases';
 import { env } from '../infrastructure/config/env';
 import { PostgresHealthAdapter } from '../infrastructure/db/client';
+import { DrizzleAnalyticsRepository } from '../infrastructure/db/drizzle-analytics-repo';
 import { DrizzleBillingRepository } from '../infrastructure/db/drizzle-billing-repo';
 import { DrizzleLandlordRepository } from '../infrastructure/db/drizzle-landlord-repo';
 import { DrizzleRoomTenancyRepository } from '../infrastructure/db/drizzle-room-tenancy-repo';
@@ -39,6 +42,7 @@ import { PaddleOcrAdapter } from '../infrastructure/ocr/paddle-ocr-adapter';
 import { HmacSessionTokenService, ScryptPasswordHasher } from '../infrastructure/security/crypto-auth';
 import { createAuthMiddleware } from './middlewares/auth-middleware';
 import { globalErrorHandler, notFoundHandler } from './middlewares/error-handler';
+import { createAnalyticsRouter } from './routes/analytics-routes';
 import { createAuthRouter } from './routes/auth-routes';
 import { createBillingRouter } from './routes/billing-routes';
 import { createHealthRouter } from './routes/health-routes';
@@ -50,6 +54,7 @@ export interface AppDependencies {
   landlordRepo?: LandlordRepositoryPort;
   roomRepo?: RoomRepositoryPort;
   billingRepo?: BillingRepositoryPort;
+  analyticsRepo?: AnalyticsRepositoryPort;
   meterOcr?: MeterOcrPort;
   hasher?: PasswordHasherPort;
   tokenService?: SessionTokenPort;
@@ -62,6 +67,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   const landlordRepo = deps.landlordRepo ?? new DrizzleLandlordRepository();
   const roomRepo = deps.roomRepo ?? new DrizzleRoomTenancyRepository();
   const billingRepo = deps.billingRepo ?? new DrizzleBillingRepository();
+  const analyticsRepo = deps.analyticsRepo ?? new DrizzleAnalyticsRepository();
   const meterOcr = deps.meterOcr ?? new PaddleOcrAdapter();
   const hasher = deps.hasher ?? new ScryptPasswordHasher();
   const tokenService = deps.tokenService ?? new HmacSessionTokenService(env.AUTH_SECRET);
@@ -82,7 +88,10 @@ export function createApp(deps: AppDependencies = {}): Express {
   const issueMonthlyInvoice = new IssueMonthlyInvoiceUseCase(billingRepo);
   const listMonthlyInvoices = new ListMonthlyInvoicesUseCase(billingRepo);
   const updateInvoicePaymentStatus = new UpdateInvoicePaymentStatusUseCase(billingRepo);
+  const getAnnualRevenue = new GetAnnualRevenueAnalyticsUseCase(analyticsRepo);
 
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(helmet());
   app.use(
     cors({
@@ -127,6 +136,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       meterOcr,
     })
   );
+  app.use('/api/v1', createAnalyticsRouter({ getAnnualRevenue }));
 
   app.use(notFoundHandler);
   app.use(globalErrorHandler);

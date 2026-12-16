@@ -29,6 +29,10 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER:-motel}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-motel_db}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       LOG_LEVEL: info
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env.prod}
+      LANDLORD_USERNAME: ${LANDLORD_USERNAME:-admin}
+      LANDLORD_PASSWORD: ${LANDLORD_PASSWORD:?Set LANDLORD_PASSWORD in .env.prod}
+      LANDLORD_DISPLAY_NAME: ${LANDLORD_DISPLAY_NAME:-Chủ trọ}
     ports:
       - '${API_PORT:-4000}:4000'
     volumes:

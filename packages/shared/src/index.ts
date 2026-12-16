@@ -4,3 +4,4 @@ export * from './contracts/health';
 export * from './contracts/auth';
 export * from './contracts/rooms';
 export * from './contracts/billing';
+export * from './contracts/analytics';

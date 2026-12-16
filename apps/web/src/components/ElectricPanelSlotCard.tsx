@@ -67,6 +67,8 @@ export function ElectricPanelSlotCard({
         <img
           src={getMeterPhotoUrl(item.slot.croppedPhotoPath)}
           alt={`Đồng hồ #${item.slot.slotIndex}`}
+          loading="lazy"
+          decoding="async"
           className="h-44 w-full object-contain"
         />
         <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white">

@@ -149,6 +149,8 @@ export function MeterUploadCard({
             <img
               src={getMeterPhotoUrl(photoPath)}
               alt={`Ảnh ${title}`}
+              loading="lazy"
+              decoding="async"
               className="max-h-36 w-auto max-w-[160px] object-contain"
             />
             <span className="absolute right-1.5 bottom-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-xs transition-transform group-hover:scale-105">

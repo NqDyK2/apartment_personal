@@ -29,7 +29,22 @@ export function loadApiEnv(raw: NodeJS.ProcessEnv = process.env): ApiEnv {
       .join('; ');
     throw new Error(`Invalid environment configuration: ${formatted}`);
   }
-  return parsed.data;
+
+  const data = parsed.data;
+  if (data.NODE_ENV === 'production') {
+    if (data.AUTH_SECRET === 'motel-dev-secret-change-in-production' || data.AUTH_SECRET.length < 32) {
+      throw new Error(
+        'Production security error: AUTH_SECRET must be a strong random string (>= 32 chars).'
+      );
+    }
+    if (data.LANDLORD_PASSWORD === 'admin123456') {
+      throw new Error(
+        'Production security error: LANDLORD_PASSWORD must not use the default development password.'
+      );
+    }
+  }
+
+  return data;
 }
 
 export const env = loadApiEnv();

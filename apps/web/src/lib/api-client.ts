@@ -1,5 +1,6 @@
 import {
   type AddCoTenantInput,
+  type AnnualRevenueAnalyticsResponse,
   type AssignNewTenantInput,
   type AssignTenantResult,
   type AuthSession,
@@ -306,6 +307,15 @@ export async function updateInvoicePaymentStatus(
     }
   );
   return data.invoice;
+}
+
+export async function fetchAnnualRevenueAnalytics(
+  year: number
+): Promise<AnnualRevenueAnalyticsResponse> {
+  return requestJson<AnnualRevenueAnalyticsResponse>(
+    `/api/v1/analytics/revenue?year=${encodeURIComponent(String(year))}`,
+    { cache: 'no-store' }
+  );
 }
 
 export async function addCoTenantAsLandlord(

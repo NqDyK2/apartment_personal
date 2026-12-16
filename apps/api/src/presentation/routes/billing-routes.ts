@@ -10,6 +10,7 @@ import {
 } from '@motel/shared';
 import { Router } from 'express';
 import multer from 'multer';
+import sharp from 'sharp';
 import { ApplicationError } from '../../application/errors/application-error';
 import type { BillingRepositoryPort, MeterOcrPort } from '../../application/ports/billing-ports';
 import type {
@@ -21,7 +22,9 @@ import type {
 import type { ListRoomsUseCase } from '../../application/use-cases/room-tenancy-use-cases';
 import { calculateCluster702Split } from '../../domain/services/cluster-702-billing';
 import { getCurrentBillingMonth } from '../../domain/services/tenancy-turnover';
+import { env } from '../../infrastructure/config/env';
 import { requireRole, type AuthenticatedRequest } from '../middlewares/auth-middleware';
+import { createRateLimiter } from '../middlewares/rate-limiter';
 
 export interface BillingRouterDeps {
   getBillingDraft: GetBillingDraftUseCase;
@@ -75,9 +78,29 @@ function createMeterUploadMiddleware() {
   });
 }
 
+async function compressStoredMeterPhoto(filePath: string): Promise<void> {
+  try {
+    const compressed = await sharp(filePath)
+      .rotate()
+      .resize({ width: 1280, height: 1280, fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+    fs.writeFileSync(filePath, compressed);
+  } catch {
+    // Keep original file if compression fails for any unexpected format
+  }
+}
+
 export function createBillingRouter(deps: BillingRouterDeps): Router {
   const router = Router();
   const upload = createMeterUploadMiddleware();
+  const uploadLimiter = createRateLimiter({
+    windowMs: 10 * 60 * 1000,
+    maxRequests: 50,
+    keyPrefix: 'meter-upload',
+    message: 'Bạn tải ảnh quá nhanh. Vui lòng chờ vài phút rồi thử lại.',
+    skip: () => env.NODE_ENV === 'test',
+  });
 
   router.get('/billing/invoices', requireRole('LANDLORD'), async (req, res, next) => {
     try {
@@ -105,6 +128,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
   router.post(
     '/billing/upload-meter-photo',
     requireRole('LANDLORD'),
+    uploadLimiter,
     upload.single('photo'),
     async (req, res, next) => {
       try {
@@ -125,6 +149,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
           meterType: parsedMeterType.success ? parsedMeterType.data : 'ELECTRIC',
           previousIndex,
         });
+        await compressStoredMeterPhoto(req.file.path);
 
         res.status(200).json({
           photoPath,
@@ -140,6 +165,7 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
   router.post(
     '/billing/upload-electric-panel',
     requireRole('LANDLORD'),
+    uploadLimiter,
     upload.single('photo'),
     async (req, res, next) => {
       try {
@@ -248,12 +274,16 @@ export function createBillingRouter(deps: BillingRouterDeps): Router {
         }
       }
 
-      const fullPath = path.join(UPLOADS_ROOT, month, filename);
+      const fullPath = path.resolve(UPLOADS_ROOT, month, filename);
+      if (!fullPath.startsWith(`${path.resolve(UPLOADS_ROOT)}${path.sep}`)) {
+        throw new ApplicationError('FORBIDDEN', 'Đường dẫn tệp ảnh không hợp lệ.', 403);
+      }
       if (!fs.existsSync(fullPath)) {
         throw new ApplicationError('PHOTO_NOT_FOUND', 'Không tìm thấy tệp ảnh đồng hồ.', 404);
       }
 
       res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('Cache-Control', 'private, max-age=604800, immutable');
       res.sendFile(fullPath);
     } catch (err) {
       next(err);

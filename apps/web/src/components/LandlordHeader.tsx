@@ -16,13 +16,19 @@ export function LandlordHeader({ activeTab, displayName, onLogout }: LandlordHea
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-700 text-white">
           {activeTab === 'billing' ? (
             <Receipt size={22} weight="duotone" aria-hidden="true" />
+          ) : activeTab === 'analytics' ? (
+            <ChartBar size={22} weight="duotone" aria-hidden="true" />
           ) : (
             <Buildings size={22} weight="duotone" aria-hidden="true" />
           )}
         </div>
         <div>
           <h1 className="text-lg font-bold text-slate-900">
-            {activeTab === 'billing' ? 'Chốt Hóa đơn & Thu tiền' : 'Quản lý Khu trọ 7 Tầng'}
+            {activeTab === 'billing'
+              ? 'Chốt Hóa đơn & Thu tiền'
+              : activeTab === 'analytics'
+                ? 'Thống kê Doanh thu'
+                : 'Quản lý Khu trọ 7 Tầng'}
           </h1>
           <p className="text-xs text-slate-500">Quản trị viên: {displayName}</p>
         </div>
@@ -59,13 +65,20 @@ export function LandlordHeader({ activeTab, displayName, onLogout }: LandlordHea
           </Link>
         )}
 
-        <span
-          title="Sẽ mở ở FEAT-004"
-          className="inline-flex h-10 cursor-not-allowed items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-400"
-        >
-          <ChartBar size={18} aria-hidden="true" />
-          Thống kê (FEAT-004)
-        </span>
+        {activeTab === 'analytics' ? (
+          <span className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-teal-50 px-3.5 text-sm font-semibold text-teal-800">
+            <ChartBar size={18} weight="duotone" aria-hidden="true" />
+            Thống kê Doanh thu
+          </span>
+        ) : (
+          <Link
+            href="/landlord/analytics"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <ChartBar size={18} aria-hidden="true" />
+            Thống kê Doanh thu
+          </Link>
+        )}
 
         <button
           type="button"

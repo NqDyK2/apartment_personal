@@ -5,6 +5,7 @@ import type { LoginLandlordUseCase, LoginTenantUseCase } from '../../application
 import type { ListPublicOccupiedRoomsUseCase } from '../../application/use-cases/room-tenancy-use-cases';
 import { env } from '../../infrastructure/config/env';
 import { SESSION_COOKIE_NAME, type AuthenticatedRequest } from '../middlewares/auth-middleware';
+import { createRateLimiter } from '../middlewares/rate-limiter';
 
 export interface AuthRouterDeps {
   loginLandlord: LoginLandlordUseCase;
@@ -24,6 +25,13 @@ function setSessionCookie(res: Response, token: string): void {
 
 export function createAuthRouter(deps: AuthRouterDeps): Router {
   const router = Router();
+  const loginLimiter = createRateLimiter({
+    windowMs: 15 * 60 * 1000,
+    maxRequests: 15,
+    keyPrefix: 'auth-login',
+    message: 'Bạn đã thử đăng nhập quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.',
+    skip: () => env.NODE_ENV === 'test',
+  });
 
   router.get('/public/rooms', async (_req, res, next) => {
     try {
@@ -34,7 +42,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     }
   });
 
-  router.post('/auth/landlord/login', async (req, res, next) => {
+  router.post('/auth/landlord/login', loginLimiter, async (req, res, next) => {
     try {
       const input = LandlordLoginSchema.parse(req.body);
       const result = await deps.loginLandlord.execute(input);
@@ -45,7 +53,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     }
   });
 
-  router.post('/auth/tenant/login', async (req, res, next) => {
+  router.post('/auth/tenant/login', loginLimiter, async (req, res, next) => {
     try {
       const input = TenantRoomLoginSchema.parse(req.body);
       const result = await deps.loginTenant.execute(input);
@@ -57,7 +65,12 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   });
 
   router.post('/auth/logout', (_req, res) => {
-    res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+    res.clearCookie(SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      path: '/',
+    });
     res.status(200).json({ ok: true });
   });
 

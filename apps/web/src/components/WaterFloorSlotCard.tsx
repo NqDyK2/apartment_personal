@@ -123,6 +123,8 @@ export function WaterFloorSlotCard({
             <img
               src={getMeterPhotoUrl(item.photoPath)}
               alt={`Đồng hồ nước ${item.roomCode}`}
+              loading="lazy"
+              decoding="async"
               className="h-28 w-auto max-w-[130px] object-contain"
             />
             <span className="absolute right-1 bottom-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white">

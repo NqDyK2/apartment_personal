@@ -42,7 +42,7 @@
       "id": "FEAT-004",
       "slug": "landlord-revenue-analytics",
       "title": "Thống kê tổng tiền phòng tất cả các phòng theo Tháng và Năm",
-      "status": "draft",
+      "status": "done",
       "priority": "P1",
       "specPath": "docs/specs/FEAT-004-landlord-revenue-analytics.md",
       "notes": "Tổng hợp doanh thu tháng & năm toàn khu trọ trên cả đợt thuê đang ở (ACTIVE) lẫn đã chuyển đi (ENDED)."
